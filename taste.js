@@ -13,7 +13,8 @@ export function features(a) {
     const r = Math.log(a.width_cm / a.height_cm);
     f[Math.abs(r) < 0.08 ? 'o:kvadrat' : r > 0 ? 'o:liggande' : 'o:stående'] = 1;
   }
-  f.price = (a.price - 7000) / 3000;
+  // Klämt: träningstavlor kan kosta 100 000 kr och skulle annars förstöra modellen.
+  f.price = Math.max(-1, Math.min(1, (a.price - 7000) / 3000));
   return f;
 }
 

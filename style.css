@@ -67,8 +67,16 @@ a { color: var(--navy); text-underline-offset: 3px; }
 }
 .stamp.y { left: 22px; background: var(--yes); transform: rotate(-9deg); }
 .stamp.n { right: 22px; background: var(--ink); transform: rotate(9deg); }
+.card .extra img { height: auto; }
+.tag {
+  position: absolute; top: 8px; left: 50%; translate: -50% 0; white-space: nowrap; padding: 1px 10px;
+  background: var(--wall); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; font-weight: 600;
+}
+.card.train figure { padding-top: 40px; }
+.card.train .stamp { top: 44px; }
 .empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 8px; padding: 24px; color: var(--soft); }
 .empty h2 { color: var(--ink); font-size: 24px; line-height: 1.2; }
+.empty button { justify-self: center; }
 
 #ask {
   grid-area: 1 / 1; align-self: end; position: relative; z-index: 2; max-height: 100%; overflow-y: auto; margin: 0 6px 6px; padding: 12px;
