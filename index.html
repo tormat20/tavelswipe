@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://artistarena.co https://artistarena.wntr.io; connect-src 'self' https://fyhcaqfrfsmwudffaxdx.supabase.co; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#e6e8ea">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tavelswipe">
+<title>Tavelswipe</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p id="loading">Hämtar tavlor …</p>
+
+<form id="login" hidden>
+  <img src="icon-192.png" alt="" width="72" height="72">
+  <h1>Tavelswipe</h1>
+  <label for="email">E-post</label>
+  <input id="email" name="email" type="email" autocomplete="username" required>
+  <label for="password">Lösenord</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required>
+  <button class="main">Logga in</button>
+  <p id="login-error" role="alert"></p>
+</form>
+
+<div id="app" hidden>
+  <nav aria-label="Vyer">
+    <button data-view="swipe">Swipea <span id="n-swipe"></span></button>
+    <button data-view="liked">Gillade <span id="n-liked"></span></button>
+    <button data-view="matches">Matcher <span id="n-matches"></span></button>
+    <button data-view="taste">Smak</button>
+    <button data-view="more" aria-label="Inställningar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
+  </nav>
+
+  <main id="swipe">
+    <div id="stack"></div>
+    <section id="ask" aria-labelledby="ask-title" hidden></section>
+    <div id="buttons">
+      <button id="no" aria-label="Nej, inte den här"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <button id="undo" aria-label="Ångra senaste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a5 5 0 010 10h-2"/></svg></button>
+      <button id="yes" aria-label="Ja, gillar den"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15 4 9.500A4.300 4.300 0 0112 7.500 4.300 4.300 0 0120 9.500C20 15 12 20 12 20z"/></svg></button>
+    </div>
+  </main>
+
+  <main id="list" hidden></main>
+
+  <main id="taste" hidden></main>
+
+  <main id="more" hidden>
+    <section>
+      <h2>Notiser</h2>
+      <p id="push-text"></p>
+      <button id="push" class="main"></button>
+      <button id="push-test" hidden>Skicka testnotis</button>
+    </section>
+    <section>
+      <h2>Senaste kollen</h2>
+      <p id="run"></p>
+    </section>
+    <button id="logout">Logga ut</button>
+  </main>
+</div>
+
+<div id="toast" role="status"></div>
+<script src="vendor/supabase.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
