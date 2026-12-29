@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=e3ea7611">
 </head>
 <body>
 <p id="loading">Hämtar tavlor …</p>
@@ -22,7 +22,7 @@
   <img src="icon-192.png" alt="" width="72" height="72">
   <h1>Tavelswipe</h1>
   <label for="email">E-post</label>
-  <input id="email" name="email" type="email" autocomplete="username" required>
+  <input id="email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required>
   <label for="password">Lösenord</label>
   <input id="password" name="password" type="password" autocomplete="current-password" required>
   <button class="main">Logga in</button>
@@ -39,6 +39,11 @@
   </nav>
 
   <main id="swipe">
+    <div id="nudge" hidden>
+      <p>Få en notis när det finns nya tavlor</p>
+      <button type="button" id="nudge-on" class="main">Slå på</button>
+      <button type="button" id="nudge-off">Inte nu</button>
+    </div>
     <div id="stack"></div>
     <section id="ask" aria-labelledby="ask-title" hidden></section>
     <div id="buttons">
@@ -64,11 +69,12 @@
       <p id="run"></p>
     </section>
     <button id="logout">Logga ut</button>
+    <p id="version" class="by" hidden></p>
   </main>
 </div>
 
 <div id="toast" role="status"></div>
-<script src="vendor/supabase.js"></script>
-<script type="module" src="app.js"></script>
+<script src="vendor/supabase.js?v=e3ea7611"></script>
+<script type="module" src="app.js?v=e3ea7611"></script>
 </body>
 </html>

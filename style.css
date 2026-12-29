@@ -40,8 +40,11 @@ nav span { font-variant-numeric: tabular-nums; font-weight: 400; }
   nav button { padding: 8px 2px; font-size: 14px; }
 }
 
-#swipe { display: grid; grid-template-rows: minmax(0, 1fr) auto; padding: 4px 12px 12px; gap: 12px; }
-#stack { position: relative; grid-area: 1 / 1; }
+#swipe { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: 4px 12px 12px; }
+#stack { position: relative; grid-area: 2 / 1; }
+#nudge { grid-area: 1 / 1; display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+#nudge p { flex: 1; font-size: 14px; line-height: 1.3; }
+#nudge button { padding: 6px 10px; font-size: 14px; white-space: nowrap; }
 .card {
   position: absolute; inset: 0; background: var(--card); border-radius: 14px; overflow: hidden; display: grid;
   grid-template-rows: minmax(0, 1fr) auto; box-shadow: 0 1px 2px #16202b22, 0 10px 28px #16202b1f;
@@ -79,7 +82,7 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .empty button { justify-self: center; }
 
 #ask {
-  grid-area: 1 / 1; align-self: end; position: relative; z-index: 2; max-height: 100%; overflow-y: auto; margin: 0 6px 6px; padding: 12px;
+  grid-area: 2 / 1; align-self: end; position: relative; z-index: 2; max-height: 100%; overflow-y: auto; margin: 0 6px 6px; padding: 12px;
   display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 28px #16202b33;
 }
 #ask .head { display: flex; align-items: center; gap: 10px; }
@@ -90,7 +93,7 @@ a { color: var(--navy); text-underline-offset: 3px; }
 #ask button { padding: 8px 12px; font-size: 15px; }
 .chips button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
 
-#buttons { display: flex; justify-content: center; align-items: center; gap: 26px; }
+#buttons { grid-area: 3 / 1; margin-top: 12px; display: flex; justify-content: center; align-items: center; gap: 26px; }
 #buttons button { width: 64px; height: 64px; border-radius: 50%; padding: 0; display: grid; place-content: center; }
 #buttons #undo { width: 48px; height: 48px; color: var(--soft); }
 #buttons #undo svg { width: 20px; height: 20px; }
@@ -103,8 +106,13 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .tile img { width: 100%; height: 100%; object-fit: contain; }
 .tile h3 { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
 .tile p { font-size: 14px; color: var(--soft); }
-.tile .off { position: absolute; left: 0; top: 0; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; padding: 3px 9px; border-radius: 6px; }
-.tile.gone img { opacity: .45; }
+.tile .off, .tile .answer { position: absolute; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; padding: 3px 9px; border-radius: 6px; }
+.tile .off { left: 0; top: 0; }
+.tile .answer { right: 0; bottom: 0; }
+#list .chips { margin-bottom: 12px; }
+#list .chips button { padding: 8px 12px; font-size: 15px; }
+#list .empty { position: static; padding: 40px 24px; }
+#list .fler { display: block; margin: 16px auto 0; }
 .tile button { width: 100%; font-size: 15px; padding: 8px; }
 
 #more { display: grid; gap: 28px; align-content: start; padding-top: 16px; }

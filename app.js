@@ -1,6 +1,6 @@
-import { api } from './api.js';
-import { train, rank } from './taste.js';
-import { tasteMap, summary, REASONS } from './map.js';
+import { api } from './api.js?v=e3ea7611';
+import { train, rank, trainingOrder } from './taste.js?v=e3ea7611';
+import { tasteMap, summary, REASONS } from './map.js?v=e3ea7611';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -20,6 +20,12 @@ function toast(text) {
 }
 
 let arts = new Map(), swipes = new Map(), matches = new Set(), queue = [], history = [], reasons = new Map(), askId = null, view = 'swipe', lastRun = null, busy = false, training = false;
+let myName = '', filter = 'all', saving = 0;
+// Sidan får inte laddas om medan något sparas.
+async function saved(work) {
+  saving++;
+  try { return await work; } finally { saving--; }
+}
 
 const samples = () => [...swipes].filter(([id]) => arts.has(id))
   .map(([id, liked]) => ({ art: arts.get(id), liked, reasons: reasons.get(id) ?? [] }));
@@ -30,7 +36,7 @@ function rerank(keep) {
   const left = [...arts.values()].filter(a => !swipes.has(a.id) && a !== keep);
   const n = swipes.size + (keep ? 1 : 0);
   queue = rank(weights, left.filter(a => a.available), n);
-  if (training) queue.push(...rank(weights, left.filter(a => !a.available), n + queue.length));
+  if (training) queue.push(...trainingOrder(weights, left.filter(a => !a.available), n + queue.length));
   if (keep) queue.unshift(keep);
 }
 const unseen = available => [...arts.values()].filter(a => !!a.available === available && !swipes.has(a.id));
@@ -38,8 +44,8 @@ const unseen = available => [...arts.values()].filter(a => !!a.available === ava
 // crop är [topp, höger, botten, vänster] i originalpixlar: rummet runt tavlan skärs bort.
 const cropped = a => a.crop?.length === 4;
 const imageUrl = (a, width) => `https://artistarena.co/cdn-cgi/image/${cropped(a) ? `trim=${a.crop.join(';')},` : ''}width=${width},format=auto/${a.image}`;
-function picture(a, width) {
-  const img = el('img', { alt: `${a.title} av ${a.artist}`, draggable: false });
+function picture(a, width, loading = 'eager') {
+  const img = el('img', { alt: `${a.title} av ${a.artist}`, draggable: false, loading });
   img.onerror = () => { img.onerror = null; img.src = a.image; };
   img.src = imageUrl(a, width);
   return img;
@@ -47,19 +53,31 @@ function picture(a, width) {
 const link = (a, ...kids) => el('a', { href: a.url.startsWith('https://artistarena.co/') ? a.url : '#', target: '_blank', rel: 'noopener' }, ...kids);
 const size = a => a.width_cm && a.height_cm ? `${a.width_cm} × ${a.height_cm} cm` : '';
 
+// Varför ett verk inte går att köpa.
+const why = a => a.sold ? 'Såld' : !['large', 'oversized'].includes(a.size) ? 'Mindre format' : 'Utanför budget';
+
 function card(a, top) {
+  const about = el('p', { hidden: true });
+  let fetched = false;
   const extra = el('div', { className: 'extra', hidden: true },
     a.technique && el('p', {}, 'Teknik: ' + a.technique),
     a.styles?.length ? el('p', {}, 'Stil: ' + a.styles.join(', ')) : null,
-    a.about && el('p', {}, a.about));
+    about);
   const more = el('button', { type: 'button', textContent: 'Mer om tavlan', onclick: () => {
     extra.hidden = !extra.hidden;
+    if (!extra.hidden && !fetched) {
+      fetched = true;
+      api.about(a.id).then(text => {
+        about.textContent = text ?? '';
+        about.hidden = !text;
+      }).catch(() => { fetched = false; });
+    }
     if (!extra.hidden && cropped(a) && !extra.querySelector('img'))
       extra.append(picture({ ...a, crop: null }, 1000), el('p', { className: 'by', textContent: 'Fotot i sin helhet' }));
     more.textContent = extra.hidden ? 'Mer om tavlan' : 'Visa mindre';
   } });
   const c = el('article', { className: 'card' + (top ? ' top' : '') + (a.available ? '' : ' train') },
-    a.available ? null : el('span', { className: 'tag', textContent: a.sold ? 'Träning, såld' : 'Träning, utanför budget' }),
+    a.available ? null : el('span', { className: 'tag', textContent: 'Träning, ' + why(a).toLowerCase() }),
     el('span', { className: 'stamp y', textContent: 'Ja' }), el('span', { className: 'stamp n', textContent: 'Nej' }),
     el('figure', {}, picture(a, 1000)),
     el('div', { className: 'info' },
@@ -83,6 +101,7 @@ function drag(c) {
     if (busy || e.button || e.target.closest('a,button')) return;
     start = { x: e.clientX, t: e.timeStamp };
     c.classList.remove('moving');
+    c.classList.add('dragging');
     c.setPointerCapture(e.pointerId);
   });
   c.addEventListener('pointermove', e => { if (start) move(e.clientX - start.x); });
@@ -90,6 +109,7 @@ function drag(c) {
     if (!start) return;
     const fast = Math.abs(dx) > 40 && Math.abs(dx) / (e.timeStamp - start.t) > 0.6;
     start = null;
+    c.classList.remove('dragging');
     if (e.type === 'pointerup' && (fast || Math.abs(dx) > Math.min(120, c.offsetWidth * 0.28))) return decide(dx > 0);
     c.classList.add('moving');
     move(0);
@@ -109,7 +129,7 @@ function drawStack() {
         rerank();
         drawStack();
       } }) : null,
-      n ? el('p', { textContent: `${n} tavlor som är sålda eller utanför er budget. De går inte att köpa, men dina svar gör förslagen bättre.` }) : null));
+      n ? el('p', { textContent: `${n} verk i alla storlekar och prislägen, både sålda och osålda. De går inte att köpa här, men lär appen vad du gillar.` }) : null));
   } else stack.replaceChildren(...[queue[1] && card(queue[1], false), card(queue[0], true)].filter(Boolean));
   for (const a of queue.slice(2, 4)) new Image().src = imageUrl(a, 1000);
   $('yes').disabled = $('no').disabled = !queue.length;
@@ -118,7 +138,7 @@ function drawStack() {
 }
 function counts() {
   $('n-swipe').textContent = queue.filter(a => a.available).length || '';
-  $('n-liked').textContent = [...swipes].filter(([id, liked]) => liked && !arts.get(id)?.training).length || '';
+  $('n-liked').textContent = [...swipes].filter(([id, liked]) => liked && arts.has(id)).length || '';
   $('n-matches').textContent = [...matches].filter(id => !arts.get(id)?.training).length || '';
 }
 
@@ -135,7 +155,9 @@ async function decide(liked) {
     swipes.set(a.id, liked);
     reasons.delete(a.id);
     history.push(a.id);
-    rerank(queue[1]);
+    // Med många svar räcker det att räkna om ordningen vart femte.
+    if (swipes.size <= 300 || swipes.size % 5 === 0) rerank(queue[1]);
+    else queue.shift();
     if (liked) {
       checkMatch(a);
       if ([...swipes.values()].filter(Boolean).length % 5 === 0) openAsk(a);
@@ -166,7 +188,7 @@ function openAsk(a) {
     save.disabled = true;
     const picked = [...chosen];
     try {
-      await api.setReasons(a.id, picked);
+      await saved(api.setReasons(a.id, picked));
       if (swipes.get(a.id)) reasons.set(a.id, picked);
       if (askId === a.id) closeAsk();
     } catch {
@@ -204,30 +226,67 @@ async function undo() {
   drawStack();
 }
 
+function tile(a) {
+  const answer = view === 'liked' && filter === 'history' ? el('span', { className: 'answer' }) : null;
+  const pic = link(a, picture(a, 400, 'lazy'), a.available ? null : el('span', { className: 'off', textContent: why(a) }), answer);
+  pic.className = 'pic';
+  const change = el('button', { type: 'button' });
+  const label = () => {
+    const liked = swipes.get(a.id);
+    change.textContent = liked ? 'Ändra till nej' : 'Ändra till ja';
+    if (answer) answer.textContent = liked ? 'Ja' : 'Nej';
+  };
+  // Rutan ligger kvar efter ändringen, så att ett feltryck går att ångra.
+  change.onclick = async () => {
+    const liked = !swipes.get(a.id);
+    change.disabled = true;
+    try {
+      await saved(api.change(a.id, liked));
+      swipes.set(a.id, liked); reasons.delete(a.id); matches.delete(a.id);
+      if (askId === a.id) closeAsk();
+      history = history.filter(x => x !== a.id);
+      rerank(queue[0]); drawStack(); label();
+      if (liked) checkMatch(a);
+    } catch { toast('Kunde inte spara. Kolla nätet och försök igen.'); }
+    change.disabled = false;
+  };
+  label();
+  return el('article', { className: 'tile' }, pic,
+    el('div', {}, el('h3', { textContent: a.title }), el('p', { textContent: a.artist }), el('p', { textContent: `${kr(a.price)}, ${size(a)}` })),
+    change);
+}
+
+const FILTERS = { all: 'Alla ja', available: 'Går att köpa', history: 'Historik' };
+const EMPTY = {
+  all: ['Inga gillade tavlor än', 'Swipea höger på en tavla så sparas den här.'],
+  available: ['Inget att köpa just nu', 'Här hamnar tavlor du gillat som går att köpa.'],
+  history: ['Ingen historik än', 'Här hamnar alla dina ja och nej, även från träningen.'],
+  matches: ['Inga matchningar än', 'Här hamnar tavlor som ni båda har swipeat höger på.'],
+};
 function drawList() {
-  const isMatch = view === 'matches';
-  const list = [...swipes].filter(([id, l]) => l && arts.has(id) && !arts.get(id).training && (!isMatch || matches.has(id))).map(([id]) => arts.get(id)).reverse()
-    .sort((a, b) => b.available - a.available);
-  if (!list.length) {
-    return $('list').replaceChildren(el('div', { className: 'empty' },
-      el('h2', { textContent: isMatch ? 'Inga matchningar än' : 'Inga gillade tavlor än' }),
-      el('p', { textContent: isMatch ? 'Här hamnar tavlor som ni båda har swipeat höger på.' : 'Swipea höger på en tavla så sparas den här.' })));
-  }
-  $('list').replaceChildren(el('div', { className: 'grid' }, ...list.map(a => {
-    const pic = link(a, picture(a, 400), a.available ? null : el('span', { className: 'off', textContent: a.sold ? 'Såld' : 'Inte till salu' }));
-    pic.className = 'pic';
-    return el('article', { className: 'tile' + (a.available ? '' : ' gone') }, pic,
-      el('div', {}, el('h3', { textContent: a.title }), el('p', { textContent: a.artist }), el('p', { textContent: `${kr(a.price)}, ${size(a)}` })),
-      el('button', { type: 'button', textContent: 'Ta bort', onclick: async () => {
-        try {
-          await api.swipe(a.id, false);
-          swipes.set(a.id, false); reasons.delete(a.id); matches.delete(a.id);
-          if (askId === a.id) closeAsk();
-          history = history.filter(x => x !== a.id);
-          rerank(queue[0]); drawStack(); drawList();
-        } catch { toast('Kunde inte ta bort. Försök igen.'); }
-      } }));
-  })));
+  const isMatch = view === 'matches', key = isMatch ? 'matches' : filter;
+  // Nyast först: swipes ligger i den ordning svaren gavs.
+  const list = [...swipes].reverse().filter(([id, liked]) => arts.has(id) && (liked || key === 'history'))
+    .map(([id]) => arts.get(id))
+    .filter(a => key === 'matches' ? !a.training && matches.has(a.id) : key !== 'available' || a.available);
+  if (key !== 'history') list.sort((a, b) => b.available - a.available);
+
+  const chips = isMatch ? null : el('div', { className: 'chips' }, ...Object.entries(FILTERS).map(([k, text]) => {
+    const b = el('button', { type: 'button', textContent: text, onclick: () => { filter = k; drawList(); } });
+    b.setAttribute('aria-pressed', k === filter);
+    return b;
+  }));
+  const grid = el('div', { className: 'grid' });
+  let shown = 0;
+  const more = el('button', { type: 'button', className: 'fler', textContent: 'Visa fler', onclick: () => add() });
+  const add = () => {
+    grid.append(...list.slice(shown, shown += 40).map(tile));
+    more.hidden = shown >= list.length;
+  };
+  add();
+  const [title, text] = EMPTY[key];
+  $('list').replaceChildren(...[chips,
+    ...(list.length ? [grid, more] : [el('div', { className: 'empty' }, el('h2', { textContent: title }), el('p', { textContent: text }))])].filter(Boolean));
 }
 
 const listFormat = new Intl.ListFormat('sv');
@@ -252,13 +311,25 @@ function drawTaste() {
   const yes = [...swipes.values()].filter(Boolean).length;
   const enough = t => t.likes >= 5 && t.passes >= 5;
   const rows = map.filter(enough), unknown = map.filter(t => !enough(t));
+  const title = el('h2', { textContent: !myName ? 'Din smak' : `${myName}${/[sxz]$/i.test(myName) ? '' : 's'} smak` });
   $('taste').replaceChildren(...[
-    el('h2', { textContent: 'Din smak' }),
+    title,
     el('p', { textContent: strong.length ? `Du dras mot ${listFormat.format(strong)}.`
       : `Vi vet inte än. Kartan växer mest av dina ja, så sikta på omkring 40. Hittills: ${yes} ja och ${swipes.size - yes} nej.` }),
     rows.length ? el('ul', {}, ...rows.map(traitRow)) : null,
     unknown.length ? el('p', { className: 'unknown', textContent: `För lite underlag än: ${unknown.map(t => `${t.low} eller ${t.high}`).join('; ')}.` }) : null,
   ].filter(Boolean));
+  api.scores().then(s => {
+    // Vyn kan ha ritats om medan vi väntade.
+    if (!s || !title.isConnected) return;
+    const percent = v => Math.round(v * 100);
+    const verdict = s.diff_low > 0 ? 'Bildmodellen är bättre på din smak.'
+      : s.diff_high < 0 ? 'Appens modell är bättre på din smak.' : 'Skillnaden är inte säker än.';
+    $('taste').append(el('section', {}, el('h2', { textContent: 'Två modeller jämförs' }),
+      el('p', { textContent: `Appens modell rankar rätt i ${percent(s.profile)} % av fallen, bildmodellen i ${percent(s.encoder)} %. Slumpen ger 50 %.` }),
+      el('p', { textContent: verdict }),
+      el('p', { textContent: `Räknat på ${s.likes} ja och ${s.passes} nej.` })));
+  }).catch(() => {});
 }
 
 const ios = /iPhone|iPad/.test(navigator.userAgent);
@@ -283,21 +354,64 @@ async function drawMore() {
     : Notification.permission === 'denied' ? 'Notiser är blockerade. Tillåt dem i telefonens inställningar för Tavelswipe.'
     : 'Få en notis de dagar det finns nya tavlor.';
 }
-async function togglePush() {
-  $('push').disabled = true;
+const BLOCKED = 'Notiser är blockerade. Tillåt dem i telefonens inställningar för Tavelswipe.';
+async function drawNudge() {
+  $('nudge').hidden = !canPush || Notification.permission === 'denied' || !!localStorage.getItem('nudgeOff') || !!await subscription();
+}
+// Inget await före requestPermission: iOS kräver att frågan ställs direkt i klicket.
+async function togglePush(on = !!$('push').dataset.on) {
+  $('push').disabled = $('nudge-on').disabled = true;
+  saving++;
   try {
-    if ($('push').dataset.on) {
+    if (on) {
       const s = await subscription();
       await api.removeSubscription(s.endpoint);
       await s.unsubscribe();
-    } else if (await Notification.requestPermission() === 'granted') {
-      const reg = await navigator.serviceWorker.ready;
-      const key = Uint8Array.from(atob((await api.vapid()).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-      await api.saveSubscription(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
+    } else {
+      const answer = await Notification.requestPermission();
+      if (answer !== 'granted') toast(answer === 'denied' ? BLOCKED : 'Notiser slogs inte på. Tryck Tillåt när telefonen frågar.');
+      else {
+        const reg = await navigator.serviceWorker.ready;
+        const key = Uint8Array.from(atob((await api.vapid()).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+        await api.saveSubscription(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
+        toast('Notiser är på. En testnotis är på väg.');
+        api.testPush().then(
+          sent => { if (!sent) toast('Notiser är på, men ingen enhet tog emot testnotisen.'); },
+          () => toast('Notiser är på, men testnotisen kunde inte skickas.'));
+      }
     }
-  } catch (e) { console.error(e); toast('Det gick inte att ändra notiserna. Försök igen.'); }
-  $('push').disabled = false;
+  } catch (e) {
+    console.error(e);
+    toast(Notification.permission === 'denied' ? BLOCKED
+      : on ? 'Det gick inte att stänga av notiserna. Försök igen.' : 'Det gick inte att slå på notiser. Kolla nätet och försök igen.');
+  }
+  saving--;
+  $('push').disabled = $('nudge-on').disabled = false;
   drawMore();
+  drawNudge();
+}
+
+// Publiceringen lägger ?v=HASH på filerna och samma hash i version.txt. Lokalt finns ingen av dem.
+let version = new URL(import.meta.url).searchParams.get('v');
+function showVersion() {
+  $('version').textContent = 'Version ' + version;
+  $('version').hidden = !version;
+}
+async function checkVersion() {
+  try {
+    const r = await fetch('version.txt', { cache: 'no-store' });
+    if (!r.ok) return;
+    const latest = (await r.text()).trim();
+    version ??= latest;
+    showVersion();
+    if (latest === version || sessionStorage.getItem('reloaded') === latest) return;
+    const reload = () => {
+      if (busy || saving || document.querySelector('.card.dragging')) return setTimeout(reload, 1000);
+      sessionStorage.setItem('reloaded', latest);
+      location.reload();
+    };
+    reload();
+  } catch { /* inget nät: prova nästa gång */ }
 }
 
 function show(v) {
@@ -311,14 +425,16 @@ function show(v) {
   else if (v === 'taste') drawTaste();
   else if (v !== 'swipe') {
     drawList();
-    api.matches().then(m => { matches = new Set(m); counts(); if (view === v) drawList(); }).catch(() => {});
+    // Bara matchningarna ritas om: under Gillade ska ändrade rutor ligga kvar.
+    api.matches().then(m => { matches = new Set(m); counts(); if (view === v && v === 'matches') drawList(); }).catch(() => {});
   }
 }
 
 let loadedAt = 0;
 async function load() {
-  const [members, a, s, m, r] = await Promise.all([api.members(), api.artworks(), api.swipes(), api.matches(), api.lastRun()]);
+  const [user, members, a, s, m, r] = await Promise.all([api.user(), api.members(), api.artworks(), api.swipes(), api.matches(), api.lastRun()]);
   if (!members.length) throw Object.assign(new Error('ej medlem'), { notMember: true });
+  myName = members.find(x => x.user_id === user?.id)?.name ?? '';
   const current = queue[0]?.id;
   arts = new Map(a.map(x => [x.id, x]));
   swipes = new Map(s.map(x => [x.artwork_id, x.liked]));
@@ -336,12 +452,19 @@ async function start() {
   $('loading').hidden = false;
   $('loading').textContent = 'Hämtar tavlor …';
   try {
-    if (!await api.user()) { $('loading').hidden = true; $('login').hidden = false; return; }
+    if (!await api.user()) {
+      $('loading').hidden = true;
+      $('login').hidden = false;
+      $('email').value = localStorage.getItem('email') ?? '';
+      if ($('email').value) $('password').focus();
+      return;
+    }
     await load();
     $('loading').hidden = true;
     $('app').hidden = false;
     drawStack();
     show('swipe');
+    drawNudge();
   } catch (e) {
     console.error(e);
     $('loading').replaceChildren(e.notMember ? 'Kontot är inte kopplat till er lista än.' : 'Kunde inte hämta tavlorna.', ' ',
@@ -350,7 +473,7 @@ async function start() {
   }
 }
 async function refresh() {
-  if ($('app').hidden || busy) return;
+  if ($('app').hidden || busy || saving) return;
   try { await load(); drawStack(); show(view); } catch { /* behåll det som visas */ }
 }
 
@@ -358,7 +481,12 @@ document.querySelectorAll('nav button').forEach(b => { b.onclick = () => show(b.
 $('yes').onclick = () => decide(true);
 $('no').onclick = () => decide(false);
 $('undo').onclick = undo;
-$('push').onclick = togglePush;
+$('push').onclick = () => togglePush();
+$('nudge-on').onclick = () => togglePush(false);
+$('nudge-off').onclick = () => {
+  localStorage.setItem('nudgeOff', '1');
+  $('nudge').hidden = true;
+};
 $('push-test').onclick = async () => {
   try { toast(await api.testPush() ? 'Testnotis skickad.' : 'Ingen enhet tog emot notisen.'); } catch { toast('Testnotisen kunde inte skickas.'); }
 };
@@ -373,7 +501,13 @@ $('login').onsubmit = async e => {
   const b = e.submitter ?? $('login').querySelector('button');
   b.disabled = true;
   $('login-error').textContent = '';
-  try { await api.signIn($('email').value.trim(), $('password').value); $('password').value = ''; await start(); }
+  try {
+    const email = $('email').value.trim();
+    await api.signIn(email, $('password').value);
+    localStorage.setItem('email', email);
+    $('password').value = '';
+    await start();
+  }
   catch (err) { $('login-error').textContent = err.status === 400 ? 'Fel e-post eller lösenord.' : 'Kunde inte logga in. Försök igen.'; }
   b.disabled = false;
 };
@@ -382,9 +516,15 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowRight') decide(true);
   if (e.key === 'ArrowLeft') decide(false);
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - loadedAt > 10 * 60e3) refresh(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  checkVersion();
+  if (Date.now() - loadedAt > 10 * 60e3) refresh();
+});
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(console.error);
   navigator.serviceWorker.addEventListener('message', refresh);
 }
+showVersion();
+checkVersion();
 start();
