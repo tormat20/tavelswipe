@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=554f18e9">
+<link rel="stylesheet" href="style.css?v=599133a9">
 </head>
 <body>
 <p id="loading">Hämtar tavlor …</p>
@@ -68,6 +68,11 @@
   </nav>
 
   <main id="swipe">
+    <button type="button" id="filter-row" class="filter-row" aria-haspopup="dialog" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+      <span class="sr">Ändra filtret: </span>
+      <span id="filter-text"></span>
+    </button>
     <div id="nudge" hidden>
       <p>Få en notis när det finns nya tavlor</p>
       <button type="button" id="nudge-on" class="main">Slå på</button>
@@ -111,10 +116,32 @@
   </main>
 </div>
 
+<dialog id="filter" aria-labelledby="filter-title">
+  <form id="filter-form" novalidate>
+    <h2 id="filter-title" tabindex="-1" autofocus>Filter</h2>
+    <p id="filter-who" class="by"></p>
+    <div class="prices">
+      <label>Från <span><input id="filter-from" inputmode="numeric" autocomplete="off" aria-describedby="filter-price-error"> kr</span></label>
+      <label>Till <span><input id="filter-to" inputmode="numeric" autocomplete="off" aria-describedby="filter-price-error"> kr</span></label>
+    </div>
+    <p id="filter-price-error" class="error" role="alert"></p>
+    <div id="filter-sizes" role="group" aria-label="Storlek" aria-describedby="filter-size-error"></div>
+    <p id="filter-size-error" class="error" role="alert"></p>
+    <label class="switch">Bara osålda <input type="checkbox" role="switch" id="filter-unsold"></label>
+    <p id="filter-count" aria-live="polite"></p>
+    <div class="actions">
+      <button type="button" id="filter-cancel">Avbryt</button>
+      <button id="filter-save" class="main">Spara</button>
+    </div>
+    <p id="filter-changed" class="by"></p>
+  </form>
+</dialog>
+
 <div id="toast" role="status"></div>
 <template id="icon-info"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></template>
+<template id="icon-filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></template>
 <template id="icon-close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></template>
-<script src="vendor/supabase.js?v=554f18e9"></script>
-<script type="module" src="app.js?v=554f18e9"></script>
+<script src="vendor/supabase.js?v=599133a9"></script>
+<script type="module" src="app.js?v=599133a9"></script>
 </body>
 </html>

@@ -1,7 +1,9 @@
-import { api } from './api.js?v=554f18e9';
-import { train, rank, trainingOrder } from './taste.js?v=554f18e9';
-import { tasteMap, summary, REASONS } from './map.js?v=554f18e9';
-import * as rounds from './rounds.js?v=554f18e9';
+import { api } from './api.js?v=599133a9';
+import { train, rank, trainingOrder } from './taste.js?v=599133a9';
+import { tasteMap, summary, REASONS } from './map.js?v=599133a9';
+import * as rounds from './rounds.js?v=599133a9';
+import { isControl } from './control.js?v=599133a9';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=599133a9';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -14,6 +16,8 @@ function el(tag, props = {}, ...kids) {
 }
 let toastTimer;
 function toast(text) {
+  // En öppen dialog ligger överst på sidan, så meddelandet måste ligga i den för att synas.
+  ($('filter').open ? $('filter') : document.body).append($('toast'));
   $('toast').textContent = text;
   $('toast').classList.add('on');
   clearTimeout(toastTimer);
@@ -22,10 +26,12 @@ function toast(text) {
 
 let arts = new Map(), swipes = new Map(), matches = new Set(), queue = [], history = [], reasons = new Map(), askId = null, view = 'swipe', lastRun = null, busy = false;
 // mode: 'buy' (inom filtret) eller 'train' (utanför). Varje läge har sin egen runda.
+// group: den grupp vars filter gäller. groupSeq räknas upp vid sparning, så att ett äldre svar inte skriver över det nya.
+let group = null, groupSeq = 0, redrawTimer, opened = '', names = new Map();
 let mode = null, round = null, userId = null, partner = '', answeredIn = new Map();
 let myName = '', saving = 0;
-const filter = { liked: 'in', matches: 'in', history: 'all' };
-const modeOf = a => a.available ? 'buy' : 'train';
+const tab = { liked: 'in', matches: 'in', history: 'all' };
+const modeOf = a => fits(group, a) ? 'buy' : 'train';
 function readRounds() {
   let kept;
   try { kept = JSON.parse(localStorage.getItem(`rounds:${userId}`)); } catch { /* trasigt värde: börja om */ }
@@ -56,7 +62,8 @@ function rerank(keep) {
   queue = (mode === 'buy' ? rank : trainingOrder)(weights, left, n);
   if (keep) queue.unshift(keep);
 }
-const unseen = available => [...arts.values()].filter(a => !!a.available === available && !swipes.has(a.id));
+const unseen = inside => [...arts.values()].filter(a => fits(group, a) === inside && !swipes.has(a.id));
+const anyFits = () => [...arts.values()].some(a => fits(group, a));
 
 // crop är [topp, höger, botten, vänster] i originalpixlar: rummet runt tavlan skärs bort.
 const cropped = a => a.crop?.length === 4;
@@ -70,9 +77,6 @@ function picture(a, width, loading = 'eager') {
 const link = (a, ...kids) => el('a', { href: a.url.startsWith('https://artistarena.co/') ? a.url : '#', target: '_blank', rel: 'noopener' }, ...kids);
 const size = a => a.width_cm && a.height_cm ? `${a.width_cm} × ${a.height_cm} cm` : '';
 
-// Varför ett verk inte går att köpa.
-const why = a => a.sold ? 'Såld' : !['large', 'oversized'].includes(a.size) ? 'Mindre format' : 'Utanför budget';
-
 const icon = id => $(id).content.firstElementChild.cloneNode(true);
 
 // Panelen med allt om tavlan. Beskrivningen och hela fotot hämtas först när den öppnas.
@@ -84,7 +88,8 @@ function details(a, close) {
     el('div', { className: 'head' }, el('h2', { textContent: a.title }), shut),
     el('p', { className: 'by', textContent: a.artist }),
     el('div', { className: 'facts' }, el('b', { textContent: kr(a.price) }), el('span', { textContent: size(a) })),
-    a.available ? null : el('p', { textContent: `Utanför filter: ${why(a).toLowerCase()}` }),
+    whyNot(group, a) ? el('p', { textContent: `Utanför filter: ${whyNot(group, a).toLowerCase()}` })
+      : unavailable(a) ? el('p', { textContent: unavailable(a) }) : null,
     a.technique ? el('p', { textContent: 'Teknik: ' + a.technique }) : null,
     a.styles?.length ? el('p', { textContent: 'Stil: ' + a.styles.join(', ') }) : null,
     about);
@@ -181,18 +186,25 @@ function emptyState(title, text, ...buttons) {
   return el('div', { className: 'empty' }, el('h2', { textContent: title }), text ? el('p', { textContent: text }) : null, ...buttons);
 }
 const button = (textContent, onclick, className = '') => el('button', { type: 'button', textContent, onclick, className });
+const changeButton = className => button('Ändra filtret', openFilter, className);
+function emptyBuy() {
+  return anyFits()
+    ? emptyState('Du har sett allt i filtret', 'Nya tavlor kollas en gång om dagen.', changeButton('main'),
+      unseen(false).length ? button('Träna smaken', () => setMode('train')) : null)
+    : emptyState('Inget ryms i filtret', 'Ändra priset eller storleken för att se fler tavlor.', changeButton('main'));
+}
 function drawStack() {
   const stack = $('stack');
+  $('filter-row').hidden = mode !== 'buy';
+  $('filter-text').textContent = describe(group);
   if (!queue.length) {
-    stack.replaceChildren(mode === 'buy'
-      ? emptyState('Du har sett allt som går att köpa', 'Nya tavlor kollas en gång om dagen.',
-        unseen(false).length ? button('Träna smaken', () => setMode('train'), 'main') : null)
-      : emptyState('Du har svarat på alla'));
+    stack.replaceChildren(mode === 'buy' ? emptyBuy()
+      : emptyState(unseen(true).length ? 'Du har svarat på allt utanför filtret' : 'Du har svarat på alla'));
   } else if (!hasCard()) {
     const { n, yes } = round[mode];
     stack.replaceChildren(emptyState('Rundan är klar', `${n} svar, ${yes} ja.`,
       button('En runda till', () => { setRound(mode, rounds.empty()); drawStack(); }, 'main'),
-      button('Se din smak', () => show('taste'))));
+      button('Se din smak', () => openView('taste'))));
   } else {
     stack.replaceChildren(...[queue[1] && card(queue[1], false), card(queue[0], true)].filter(Boolean));
     for (const a of queue.slice(2, 4)) new Image().src = imageUrl(a, 1000);
@@ -235,7 +247,7 @@ async function decide(liked) {
   c.classList.add('moving');
   c.style.transform = `translateX(${liked ? 130 : -130}%) rotate(${liked ? 14 : -14}deg)`;
   try {
-    await Promise.all([api.swipe(a.id, liked), new Promise(r => setTimeout(r, small ? 0 : 230))]);
+    await Promise.all([api.swipe(a.id, liked, mode === 'train' && isControl(a.id)), new Promise(r => setTimeout(r, small ? 0 : 230))]);
     swipes.set(a.id, liked);
     reasons.delete(a.id);
     history.push(a.id);
@@ -322,7 +334,9 @@ function tile(a) {
   // Ett verk utan svar har inget att ändra.
   const seen = swipes.has(a.id);
   const answer = view === 'history' && seen ? el('span', { className: 'answer' }) : null;
-  const pic = link(a, picture(a, 400, 'lazy'), a.available ? null : el('span', { className: 'off', textContent: why(a) }), answer);
+  // Under Filter ryms allt, så där märks bara det som inte går att köpa.
+  const off = whyNot(group, a) ?? unavailable(a);
+  const pic = link(a, picture(a, 400, 'lazy'), off ? el('span', { className: 'off', textContent: off }) : null, answer);
   pic.className = 'pic';
   const change = el('button', { type: 'button' });
   const label = () => {
@@ -350,29 +364,17 @@ function tile(a) {
     seen ? change : null);
 }
 
-// Samma gräns överallt: inom filtret är det som går att köpa (available), utanför är allt annat.
-const BY_FILTER = [['in', 'Inom filter'], ['out', 'Utanför filter'], ['all', 'Alla']];
+// Samma gräns överallt: det som ryms i filtret (fits).
+const BY_FILTER = [['in', 'Filter'], ['all', 'Alla']];
 const CHOICES = {
   liked: BY_FILTER,
   matches: BY_FILTER,
   history: [['all', 'Alla svar'], ['yes', 'Ja'], ['no', 'Nej'], ['unseen', 'Inte sedda']],
 };
-const LEAD = {
-  in: 'Osålda, stora och inom budgeten.',
-  out: 'Sålda, mindre format eller utanför budgeten.',
-  all: 'Allt du svarat ja på.',
-};
+// Gillade och Matcher: vad som står när det inte finns något alls, respektive inget i filtret.
 const EMPTY = {
-  liked: {
-    in: ['Inget gillat inom filter', 'Här hamnar tavlor du gillat som går att köpa.'],
-    out: ['Inget gillat utanför filter', 'Här hamnar tavlor du gillat som inte går att köpa.'],
-    all: ['Inga gillade tavlor än', 'Swipea höger på en tavla så sparas den här.'],
-  },
-  matches: {
-    in: ['Inga matchningar inom filter', 'Här hamnar tavlor som går att köpa och som ni båda gillat.'],
-    out: ['Inga matchningar utanför filter', 'Här hamnar tavlor som inte går att köpa men som ni båda gillat.'],
-    all: ['Inga matchningar än', 'Här hamnar tavlor som ni båda har swipeat höger på.'],
-  },
+  liked: ['Inga gillade tavlor än', 'Swipea höger på en tavla så sparas den här.'],
+  matches: ['Inga matchningar än', 'Här hamnar tavlor som ni båda har swipeat höger på.'],
   history: {
     all: ['Ingen historik än', 'Här hamnar alla dina ja och nej.'],
     yes: ['Inga ja än', 'Här hamnar tavlor du svarat ja på.'],
@@ -380,7 +382,11 @@ const EMPTY = {
     unseen: ['Du har sett alla', 'Det finns inga verk kvar att svara på.'],
   },
 };
-const inside = (a, key) => key === 'all' || !!a.available === (key === 'in');
+const OUTSIDE = {
+  liked: ['Inget gillat ryms i filtret', 'Det du gillat finns under Alla.'],
+  matches: ['Inga matchningar ryms i filtret', 'Era matchningar finns under Alla.'],
+};
+const inside = (a, key) => key === 'all' || fits(group, a);
 // Nyast först: swipes ligger i den ordning svaren gavs. Inte sedda ligger i id-ordning.
 function listed(v, key) {
   if (key === 'unseen') return [...arts.values()].filter(a => !swipes.has(a.id)).sort((a, b) => a.id - b.id);
@@ -395,18 +401,18 @@ function countFilters() {
     b.querySelector('.count').textContent = number(listed(view, b.dataset.filter).length);
 }
 function drawList() {
-  const v = view, key = filter[v];
+  const v = view, key = tab[v];
   if (v === 'matches' && !partner) {
     $('list').replaceChildren(emptyState('Inte ihopkopplad än', 'När du är ihopkopplad med någon hamnar tavlor ni båda gillar här.'));
     return;
   }
   const list = listed(v, key);
-  if (v !== 'history') list.sort((a, b) => b.available - a.available);
+  if (v !== 'history') list.sort((a, b) => fits(group, b) - fits(group, a));
 
   const choice = el('div', { className: 'seg filters', role: 'group', ariaLabel: 'Visa' },
     ...CHOICES[v].map(([k, text]) => {
       const b = el('button', { type: 'button', onclick: () => {
-        filter[v] = k;
+        tab[v] = k;
         drawList();
         $('list').querySelector(`[data-filter="${k}"]`).focus();
       } }, el('span', { textContent: text }), el('span', { className: 'count' }));
@@ -415,8 +421,10 @@ function drawList() {
       return b;
     }));
   const seen = [...swipes.keys()].filter(id => arts.has(id)).length;
-  const lead = el('p', { className: 'lead', textContent: v === 'matches' ? `Tavlor som både du och ${partner} gillat.`
-    : v === 'history' ? `Du har sett ${number(seen)} av ${number(arts.size)} verk.` : LEAD[key] });
+  const text = v === 'matches' ? `Tavlor som både du och ${partner} gillat.`
+    : v === 'history' ? `Du har sett ${number(seen)} av ${number(arts.size)} verk.`
+    : key === 'all' ? 'Allt du svarat ja på.' : null;
+  const lead = text && el('p', { className: 'lead', textContent: text });
   const grid = el('div', { className: 'grid' });
   let shown = 0;
   const more = el('button', { type: 'button', className: 'fler', textContent: 'Visa fler', onclick: () => add() });
@@ -426,9 +434,112 @@ function drawList() {
   };
   add();
   // I historiken står meningen överst, annars under valet den förklarar.
-  const head = v === 'history' ? [lead, choice] : [choice, lead];
-  $('list').replaceChildren(...head, ...(list.length ? [grid, more] : [emptyState(...EMPTY[v][key])]));
+  const head = v === 'history' ? [lead, choice] : [choice, key === 'in' ? filterRow() : null, lead];
+  const nothing = () => v === 'history' ? emptyState(...EMPTY[v][key])
+    : key === 'in' && listed(v, 'all').length ? emptyState(...OUTSIDE[v], changeButton('main'))
+    : emptyState(...EMPTY[v]);
+  $('list').replaceChildren(...[...head, ...(list.length ? [grid, more] : [nothing()])].filter(Boolean));
   countFilters();
+}
+
+function filterRow() {
+  return el('button', { type: 'button', className: 'filter-row', ariaHasPopup: 'dialog', onclick: openFilter },
+    icon('icon-filter'), el('span', { className: 'sr', textContent: 'Ändra filtret: ' }), el('span', { textContent: describe(group) }));
+}
+
+// Den delade gruppens filter gäller före det egna.
+const pickGroup = list => list.find(g => g.owner === null) ?? list.find(g => g.owner === userId);
+const filterKey = g => JSON.stringify([g.id, g.price_min, g.price_max, [...g.sizes].sort(), g.only_unsold]);
+function setGroup(next) {
+  if (!next) return;
+  const changed = filterKey(group) !== filterKey(next);
+  group = next;
+  if ($('filter').open) drawChanged();
+  if (changed) redrawFilter();
+}
+// Kortet byts aldrig ut mitt under ett drag eller medan något sparas. Svaren rörs inte.
+function redrawFilter() {
+  clearTimeout(redrawTimer);
+  if (busy || saving || document.querySelector('.card.dragging')) { redrawTimer = setTimeout(redrawFilter, 500); return; }
+  const keep = arts.get(queue[0]?.id);
+  rerank(keep && !swipes.has(keep.id) && modeOf(keep) === mode ? keep : undefined);
+  drawStack();
+  if (view in CHOICES) drawList();
+}
+// Läser bara om grupperna, så att en ändring av den andra syns.
+async function syncGroup() {
+  if ($('app').hidden) return;
+  const seq = groupSeq;
+  try {
+    const next = pickGroup(await api.groups());
+    if (seq === groupSeq) setGroup(next);
+  } catch { /* behåll filtret som visas */ }
+}
+
+const sizeButtons = SIZES.map(([key, text]) => {
+  const b = button(text, () => { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); edited(); });
+  b.dataset.size = key;
+  return b;
+});
+const readForm = () => parse({
+  from: $('filter-from').value,
+  to: $('filter-to').value,
+  sizes: sizeButtons.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.size),
+  onlyUnsold: $('filter-unsold').checked,
+});
+function showError({ error = '', field } = {}) {
+  $('filter-price-error').textContent = field === 'from' || field === 'to' ? error : '';
+  $('filter-size-error').textContent = field === 'sizes' ? error : '';
+  for (const f of ['from', 'to']) $(`filter-${f}`).setAttribute('aria-invalid', field === f);
+}
+function drawCount() {
+  const { value } = readForm();
+  const found = value ? [...arts.values()].filter(a => fits(value, a)) : [];
+  const left = found.filter(a => !swipes.has(a.id)).length;
+  $('filter-count').textContent = value ? `${number(found.length)} ${found.length === 1 ? 'tavla' : 'tavlor'}, ${number(left)} du inte har svarat på` : '';
+}
+function edited() {
+  showError();
+  drawCount();
+}
+function drawChanged() {
+  const at = group.changed_at && new Date(group.changed_at);
+  const who = group.changed_by === userId ? 'dig' : names.get(group.changed_by);
+  $('filter-changed').textContent = !at ? '' : `Ändrat${who ? ` av ${who}` : ''} `
+    + `${at.toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' })} ${at.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}`;
+}
+function openFilter() {
+  $('filter-who').textContent = group.owner === null ? `Gäller för dig och ${partner || 'din partner'}.` : 'Gäller bara dig.';
+  $('filter-from').value = group.price_min;
+  $('filter-to').value = group.price_max ?? '';
+  for (const b of sizeButtons) b.setAttribute('aria-pressed', group.sizes.includes(b.dataset.size));
+  $('filter-unsold').checked = group.only_unsold;
+  $('filter-save').disabled = false;
+  opened = JSON.stringify(readForm().value);
+  edited();
+  drawChanged();
+  $('filter').showModal();
+}
+async function saveFilter(e) {
+  e.preventDefault();
+  const result = readForm();
+  showError(result);
+  if (!result.value) {
+    (result.field === 'sizes' ? sizeButtons[0] : $(`filter-${result.field}`)).focus();
+    return;
+  }
+  // Inget ändrat i panelen: spara inte, så att den andras ändring inte skrivs över.
+  if (JSON.stringify(result.value) === opened) return $('filter').close();
+  $('filter-save').disabled = true;
+  try {
+    const next = await saved(api.setFilter(group.id, result.value));
+    groupSeq++;
+    setGroup(next);
+    $('filter').close();
+  } catch {
+    toast('Kunde inte spara filtret. Kolla nätet och försök igen.');
+  }
+  $('filter-save').disabled = false;
 }
 
 const listFormat = new Intl.ListFormat('sv');
@@ -481,9 +592,10 @@ const subscription = async () => canPush ? (await navigator.serviceWorker.getReg
 
 async function drawMore() {
   const days = lastRun ? (Date.now() - new Date(lastRun.ran_at)) / 864e5 : 0;
+  // Kollens antal räknas inte efter filtret, så de visas inte.
   $('run').textContent = !lastRun ? 'Ingen koll har körts än.'
     : `${new Date(lastRun.ran_at).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}: ` +
-      (lastRun.ok ? `${lastRun.available} tavlor passar er, ${lastRun.added} nya.` : 'kollen misslyckades.') +
+      (lastRun.ok ? 'kollen gick bra.' : 'kollen misslyckades.') +
       (days > 2 ? ' Datorn har inte kollat på flera dagar.' : '');
   const on = canPush && Notification.permission === 'granted' && await subscription();
   $('push').hidden = !canPush || Notification.permission === 'denied';
@@ -494,7 +606,7 @@ async function drawMore() {
     : !canPush && ios && !standalone ? 'Öppna sidan i Safari, tryck på Dela och välj Lägg till på hemskärmen. Öppna sedan appen därifrån för att slå på notiser.'
     : !canPush ? 'Den här webbläsaren stöder inte notiser.'
     : Notification.permission === 'denied' ? 'Notiser är blockerade. Tillåt dem i telefonens inställningar för Tavelswipe.'
-    : 'Få en notis de dagar det finns nya tavlor.';
+    : 'Få en notis de dagar det finns nya tavlor i filtret.';
 }
 const BLOCKED = 'Notiser är blockerade. Tillåt dem i telefonens inställningar för Tavelswipe.';
 async function drawNudge() {
@@ -576,18 +688,27 @@ function show(v) {
   }
 }
 
+// Vyn öppnas av användaren.
+function openView(v) {
+  show(v);
+  syncGroup();
+}
+
 let loadedAt = 0;
 async function load() {
-  const [user, members, a, s, m, r] = await Promise.all([api.user(), api.members(), api.artworks(), api.swipes(), api.matches(), api.lastRun()]);
+  const seq = groupSeq;
+  const [user, members, a, s, m, r, g] = await Promise.all([api.user(), api.members(), api.artworks(), api.swipes(), api.matches(), api.lastRun(), api.groups()]);
   if (!members.length) throw Object.assign(new Error('ej medlem'), { notMember: true });
   myName = members.find(x => x.user_id === user?.id)?.name ?? '';
   // Servern visar bara det egna paret, så de andra raderna är partnern.
   partner = listFormat.format(members.filter(x => x.user_id !== user?.id).map(x => x.name || 'din partner'));
+  names = new Map(members.map(x => [x.user_id, x.name || 'din partner']));
   drawAccount(user);
   if (userId !== user?.id) {
     userId = user?.id;
     round = readRounds();
   }
+  if (!group || seq === groupSeq) group = pickGroup(g);
   const current = queue[0]?.id;
   arts = new Map(a.map(x => [x.id, x]));
   swipes = new Map(s.map(x => [x.artwork_id, x.liked]));
@@ -597,7 +718,8 @@ async function load() {
   lastRun = r;
   loadedAt = Date.now();
   // Läget väljs bara vid start. Nya köpbara under träning ändrar bara talet.
-  mode ??= unseen(true).length ? 'buy' : 'train';
+  // Ryms inget alls ska det synas, med vägen till filtret.
+  mode ??= unseen(true).length || !anyFits() ? 'buy' : 'train';
   const keep = arts.get(current);
   rerank(keep && !swipes.has(current) && modeOf(keep) === mode ? keep : undefined);
 }
@@ -638,12 +760,22 @@ async function refresh() {
   try { await load(); drawStack(); show(view); } catch { /* behåll det som visas */ }
 }
 
-document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => show(b.dataset.view); });
+document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => openView(b.dataset.view); });
 $('mode-buy').onclick = () => setMode('buy');
 $('mode-train').onclick = () => setMode('train');
 $('yes').onclick = () => decide(true);
 $('no').onclick = () => decide(false);
 $('undo').onclick = undo;
+$('filter-row').onclick = openFilter;
+$('filter-sizes').append(...sizeButtons);
+$('filter-form').oninput = edited;
+$('filter-form').onsubmit = saveFilter;
+$('filter-cancel').onclick = () => $('filter').close();
+$('filter').onclose = () => {
+  document.body.append($('toast'));
+  // Raden kan ha ritats om, så den letas upp på nytt.
+  (view === 'swipe' ? $('filter-row') : $('list').querySelector('.filter-row'))?.focus();
+};
 $('push').onclick = () => togglePush();
 $('nudge-on').onclick = () => togglePush(false);
 $('nudge-off').onclick = () => {
@@ -675,7 +807,7 @@ $('login').onsubmit = async e => {
   b.disabled = false;
 };
 addEventListener('keydown', e => {
-  if (view !== 'swipe' || $('app').hidden || e.target.closest('input') || e.repeat) return;
+  if (view !== 'swipe' || $('app').hidden || $('filter').open || e.target.closest('input') || e.repeat) return;
   if (e.key === 'Escape') $('stack').querySelector('.top.open')?.close();
   if (e.key === 'ArrowRight') decide(true);
   if (e.key === 'ArrowLeft') decide(false);
@@ -684,6 +816,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   checkVersion();
   if (Date.now() - loadedAt > 10 * 60e3) refresh();
+  else syncGroup();
 });
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(console.error);

@@ -20,13 +20,16 @@ function real() {
     signIn: async (email, password) => { ok(await sb.auth.signInWithPassword({ email, password })); },
     signOut: () => sb.auth.signOut({ scope: 'local' }),
     members: async () => ok(await sb.from('members').select('user_id,name')),
-    artworks: () => all(() => sb.from('artworks').select('id,title,artist,url,image,price,width_cm,height_cm,size,genres,technique,styles,look,available,sold,crop,training').order('id')),
+    artworks: () => all(() => sb.from('artworks').select('id,title,artist,url,image,price,width_cm,height_cm,size,genres,technique,styles,look,available,sold,gone,crop,training').order('id')),
+    groups: async () => ok(await sb.from('groups').select('id,name,owner,price_min,price_max,sizes,only_unsold,changed_by,changed_at').order('id')),
+    setFilter: async (id, { price_min, price_max, sizes, only_unsold }) =>
+      ok(await sb.from('groups').update({ price_min, price_max, sizes, only_unsold }).eq('id', id).select().single()),
     about: async id => ok(await sb.from('artworks').select('about').eq('id', id).single()).about,
     scores: async () => ok(await sb.from('model_scores').select('day,likes,passes,profile,encoder,diff_low,diff_high').order('day', { ascending: false }).limit(1))[0] ?? null,
     swipes: () => all(() => sb.from('swipes').select('artwork_id,liked,reasons,created_at').order('created_at').order('artwork_id')),
     matches: async () => ok(await sb.rpc('my_matches')),
     lastRun: async () => ok(await sb.from('runs').select('ran_at,ok,available,added').order('id', { ascending: false }).limit(1))[0],
-    swipe: async (artwork_id, liked) => { ok(await sb.from('swipes').upsert({ artwork_id, liked, reasons: [], created_at: new Date().toISOString() })); },
+    swipe: async (artwork_id, liked, control) => { ok(await sb.from('swipes').upsert({ artwork_id, liked, control, reasons: [], created_at: new Date().toISOString() })); },
     // Ett ändrat svar behåller sin tid, så att historiken och kontrollsvaren stämmer.
     change: async (id, liked) => { ok(await sb.from('swipes').update({ liked, reasons: [] }).eq('artwork_id', id)); },
     setReasons: async (id, reasons) => { ok(await sb.from('swipes').update({ reasons }).eq('artwork_id', id)); },
@@ -49,15 +52,19 @@ function fake() {
   // ?demo&ensam visar en person som inte är ihopkopplad med någon.
   const alone = new URLSearchParams(location.search).has('ensam');
   const fail = () => { if (window.failNext) { window.failNext = false; throw new Error('demo'); } };
+  const group = { id: 1, name: alone ? 'Bara jag' : 'Demo och Partner', owner: alone ? 'jag' : null,
+    price_min: 4000, price_max: 10000, sizes: ['large', 'oversized'], only_unsold: true, changed_by: null, changed_at: null };
   return {
     user: async () => ({ id: 'jag' }), signOut: async () => {}, members: async () => [{ user_id: 'jag', name: 'Demo' }, { user_id: 'du', name: 'Partner' }].slice(0, alone ? 1 : 2),
     artworks: async () => (await fetch('demo.json')).json(),
+    groups: async () => [{ ...group }],
+    setFilter: async (id, value) => { fail(); return { ...Object.assign(group, value, { changed_by: 'jag', changed_at: new Date().toISOString() }) }; },
     about: async id => (await (await fetch('demo.json')).json()).find(a => a.id === id)?.about,
     scores: async () => ({ day: '2026-12-29', likes: 42, passes: 61, profile: 0.66, encoder: 0.71, diff_low: -0.02, diff_high: 0.12 }),
     swipes: async () => [...sw].map(([artwork_id, s]) => ({ artwork_id, ...s })),
     matches: async () => [...sw].filter(([id, s]) => !alone && s.liked && id % 2).map(([id]) => id),
     lastRun: async () => ({ ran_at: new Date().toISOString(), ok: true, available: 117, added: 5 }),
-    swipe: async (id, liked) => { fail(); sw.set(id, { liked, reasons: [] }); },
+    swipe: async (id, liked, control) => { fail(); sw.set(id, { liked, control, reasons: [] }); },
     change: async (id, liked) => { fail(); sw.set(id, { liked, reasons: [] }); },
     setReasons: async (id, reasons) => { fail(); if (sw.has(id)) sw.get(id).reasons = reasons; },
     undo: async id => { sw.delete(id); },
