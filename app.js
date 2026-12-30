@@ -1,7 +1,7 @@
-import { api } from './api.js?v=3315971c';
-import { train, rank, trainingOrder } from './taste.js?v=3315971c';
-import { tasteMap, summary, REASONS } from './map.js?v=3315971c';
-import * as rounds from './rounds.js?v=3315971c';
+import { api } from './api.js?v=554f18e9';
+import { train, rank, trainingOrder } from './taste.js?v=554f18e9';
+import { tasteMap, summary, REASONS } from './map.js?v=554f18e9';
+import * as rounds from './rounds.js?v=554f18e9';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -73,40 +73,63 @@ const size = a => a.width_cm && a.height_cm ? `${a.width_cm} × ${a.height_cm} c
 // Varför ett verk inte går att köpa.
 const why = a => a.sold ? 'Såld' : !['large', 'oversized'].includes(a.size) ? 'Mindre format' : 'Utanför budget';
 
-function card(a, top) {
+const icon = id => $(id).content.firstElementChild.cloneNode(true);
+
+// Panelen med allt om tavlan. Beskrivningen och hela fotot hämtas först när den öppnas.
+function details(a, close) {
   const about = el('p', { hidden: true });
   let fetched = false;
-  const extra = el('div', { className: 'extra', hidden: true },
-    a.technique && el('p', {}, 'Teknik: ' + a.technique),
-    a.styles?.length ? el('p', {}, 'Stil: ' + a.styles.join(', ')) : null,
+  const shut = el('button', { type: 'button', className: 'shut', ariaLabel: 'Stäng', onclick: close }, icon('icon-close'));
+  const sheet = el('section', { className: 'sheet', id: `about-${a.id}`, inert: true },
+    el('div', { className: 'head' }, el('h2', { textContent: a.title }), shut),
+    el('p', { className: 'by', textContent: a.artist }),
+    el('div', { className: 'facts' }, el('b', { textContent: kr(a.price) }), el('span', { textContent: size(a) })),
+    a.available ? null : el('p', { textContent: `Utanför filter: ${why(a).toLowerCase()}` }),
+    a.technique ? el('p', { textContent: 'Teknik: ' + a.technique }) : null,
+    a.styles?.length ? el('p', { textContent: 'Stil: ' + a.styles.join(', ') }) : null,
     about);
-  const more = el('button', { type: 'button', textContent: 'Mer om tavlan', onclick: () => {
-    extra.hidden = !extra.hidden;
-    if (!extra.hidden && !fetched) {
+  const foot = link(a, 'Visa hos Artist Arena');
+  sheet.append(foot);
+  const fill = () => {
+    if (!fetched) {
       fetched = true;
       api.about(a.id).then(text => {
         about.textContent = text ?? '';
         about.hidden = !text;
       }).catch(() => { fetched = false; });
     }
-    if (!extra.hidden && cropped(a) && !extra.querySelector('img'))
-      extra.append(picture({ ...a, crop: null }, 1000), el('p', { className: 'by', textContent: 'Fotot i sin helhet' }));
-    more.textContent = extra.hidden ? 'Mer om tavlan' : 'Visa mindre';
-  } });
-  const c = el('article', { className: 'card' + (top ? ' top' : '') + (a.available ? '' : ' train') },
-    a.available ? null : el('span', { className: 'tag', textContent: 'Träning, ' + why(a).toLowerCase() }),
+    if (cropped(a) && !sheet.querySelector('img'))
+      foot.before(picture({ ...a, crop: null }, 1000), el('p', { className: 'by', textContent: 'Fotot i sin helhet' }));
+  };
+  return { sheet, fill };
+}
+
+function card(a, top) {
+  const name = el('button', { type: 'button', className: 'name', ariaLabel: `Om ${a.title}` },
+    el('span', { textContent: a.title }), icon('icon-info'));
+  const toggle = open => {
+    // Fokus ska inte bli kvar i en stängd panel.
+    if (!open && sheet.contains(document.activeElement)) name.focus({ preventScroll: true });
+    if (open) fill();
+    c.classList.toggle('open', open);
+    sheet.inert = !open;
+    name.setAttribute('aria-expanded', open);
+  };
+  const { sheet, fill } = details(a, () => toggle(false));
+  name.setAttribute('aria-expanded', 'false');
+  name.setAttribute('aria-controls', sheet.id);
+  const c = el('article', { className: 'card' + (top ? ' top' : '') },
     el('span', { className: 'stamp y', textContent: 'Ja' }), el('span', { className: 'stamp n', textContent: 'Nej' }),
-    el('figure', {}, picture(a, 1000)),
-    el('div', { className: 'info' },
-      el('h2', { textContent: a.title }), el('p', { className: 'by', textContent: a.artist }),
-      el('div', { className: 'facts' }, el('b', { textContent: kr(a.price) }), el('span', { textContent: size(a) })),
-      el('div', { className: 'links' }, more, link(a, 'Visa hos Artist Arena')), extra));
-  if (top) drag(c); else c.inert = true;
+    el('figure', {}, picture(a, 1000), name),
+    el('div', { className: 'clip' }, sheet));
+  c.close = () => toggle(false);
+  if (top) drag(c, () => toggle(!c.classList.contains('open'))); else c.inert = true;
   return c;
 }
 
-function drag(c) {
-  let start = null, dx = 0;
+// Under 8 px är ett tryck (öppnar eller stänger panelen), mer än så är ett drag (svarar).
+function drag(c, tap) {
+  let start = null, dx = 0, moved = false;
   const [yes, no] = c.querySelectorAll('.stamp');
   const move = x => {
     dx = x;
@@ -115,17 +138,31 @@ function drag(c) {
     no.style.opacity = Math.max(0, Math.min(1, (-x - 20) / 70));
   };
   c.addEventListener('pointerdown', e => {
-    if (busy || e.button || e.target.closest('a,button')) return;
-    start = { x: e.clientX, t: e.timeStamp };
-    c.classList.remove('moving');
-    c.classList.add('dragging');
-    c.setPointerCapture(e.pointerId);
+    moved = false;
+    if (busy || e.button || e.target.closest('.sheet')) return;
+    start = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+    dx = 0;
   });
-  c.addEventListener('pointermove', e => { if (start) move(e.clientX - start.x); });
+  c.addEventListener('pointermove', e => {
+    if (!start) return;
+    // Knappen släpptes utanför kortet innan draget hann börja.
+    if (!e.buttons) return end(e);
+    const x = e.clientX - start.x;
+    if (!moved) {
+      if (Math.abs(x) < 8 && Math.abs(e.clientY - start.y) < 8) return;
+      // Pekaren fångas först här, så att ett tryck får sitt klick på det som trycktes.
+      moved = true;
+      c.classList.remove('moving');
+      c.classList.add('dragging');
+      c.setPointerCapture(e.pointerId);
+    }
+    move(x);
+  });
   const end = e => {
     if (!start) return;
     const fast = Math.abs(dx) > 40 && Math.abs(dx) / (e.timeStamp - start.t) > 0.6;
     start = null;
+    if (!moved) return;
     c.classList.remove('dragging');
     if (e.type === 'pointerup' && (fast || Math.abs(dx) > Math.min(120, c.offsetWidth * 0.28))) return decide(dx > 0);
     c.classList.add('moving');
@@ -133,6 +170,11 @@ function drag(c) {
   };
   c.addEventListener('pointerup', end);
   c.addEventListener('pointercancel', end);
+  // e.detail är 0 när klicket kommer från tangentbordet.
+  c.addEventListener('click', e => {
+    if (e.detail && moved) return;
+    if (e.target.closest('figure')) tap();
+  });
 }
 
 function emptyState(title, text, ...buttons) {
@@ -163,7 +205,6 @@ function drawStack() {
 function drawRound() {
   const left = queue.length, goal = rounds.goal(round[mode], left), n = Math.min(round[mode].n, goal);
   $('round').hidden = !left;
-  $('round-hint').textContent = mode === 'buy' ? 'Osålda, stora, 4 000–10 000 kr.' : 'Träna smaken. Går inte att köpa inom ert filter.';
   $('round-fill').style.width = `${goal ? n / goal * 100 : 0}%`;
   $('round-text').textContent = `${n} av ${goal}`;
 }
@@ -635,6 +676,7 @@ $('login').onsubmit = async e => {
 };
 addEventListener('keydown', e => {
   if (view !== 'swipe' || $('app').hidden || e.target.closest('input') || e.repeat) return;
+  if (e.key === 'Escape') $('stack').querySelector('.top.open')?.close();
   if (e.key === 'ArrowRight') decide(true);
   if (e.key === 'ArrowLeft') decide(false);
 });

@@ -73,53 +73,64 @@ nav button[aria-current] svg { stroke-width: 2.6; }
   nav { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
-#swipe { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; padding: 2px 12px calc(var(--under-dock) + 4px); }
-#round { grid-area: 2 / 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 3px; margin: 2px 0 5px; font-size: 12px; line-height: 16px; color: var(--soft); font-variant-numeric: tabular-nums; }
+/* --cover är kortets nedersta del, bakom knapparna och menyn. */
+#swipe {
+  --card-gap: 0px; --buttons-bottom: calc(var(--under-dock) + 6px); --cover: calc(var(--buttons-bottom) - var(--card-gap) + 70px);
+  position: relative; display: grid; grid-template-rows: auto auto minmax(0, 1fr); padding: 2px 12px var(--card-gap);
+}
+#round { grid-area: 2 / 1; display: flex; align-items: center; gap: 8px; height: 16px; margin-bottom: 4px; font-size: 12px; line-height: 16px; color: var(--soft); font-variant-numeric: tabular-nums; }
 #round-text { white-space: nowrap; }
-.meter { grid-column: 1 / -1; height: 4px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.meter { flex: 1; height: 4px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .meter i { display: block; height: 100%; width: 0; background: var(--navy); }
 #stack { position: relative; grid-area: 3 / 1; }
 #nudge { grid-area: 1 / 1; display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 #nudge p { flex: 1; font-size: 14px; line-height: 1.3; }
 #nudge button { padding: 6px 10px; font-size: 14px; white-space: nowrap; }
 .card {
-  position: absolute; inset: 0; background: var(--card); border-radius: 14px; overflow: hidden; display: grid;
-  grid-template-rows: minmax(0, 1fr) auto; box-shadow: 0 1px 2px #16202b22, 0 10px 28px #16202b1f;
+  position: absolute; inset: 0; background: var(--card); border-radius: 14px 14px 0 0; overflow: hidden; display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding-bottom: var(--cover); box-shadow: 0 1px 2px #16202b22, 0 10px 28px #16202b1f;
   touch-action: pan-y; user-select: none; -webkit-user-select: none; will-change: transform;
 }
 .card:first-child:not(:last-child) { transform: scale(.965); }
 .card.top { cursor: grab; }
 .card.moving { transition: transform .28s ease-out; }
-.card figure { margin: 0; padding: 14px 16px 4px; display: grid; min-height: 0; }
-.card img { width: 100%; height: 100%; min-height: 0; object-fit: contain; pointer-events: none; }
-.card .info { padding: 6px 16px 8px; max-height: 46vh; overflow-y: auto; }
-.card h2 { font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
+/* Bild och namn hålls ihop och centreras; en hög bild krymper så att namnet får plats. */
+.card figure { margin: 0; padding: 10px 10px 0; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+.card figure img { flex: 0 1 auto; width: 100%; min-height: 0; object-fit: contain; pointer-events: none; }
+.card .name { flex: none; align-self: center; display: flex; align-items: center; gap: 6px; max-width: 100%; border: 0; background: none; padding: 0 10px; font-weight: 600; }
+.name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.name svg { flex: none; width: 20px; height: 20px; color: var(--soft); }
+.clip { position: absolute; top: 0; left: 0; right: 0; bottom: var(--cover); overflow: hidden; overflow: clip; pointer-events: none; z-index: 2; }
+.sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 65%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  display: flex; flex-direction: column; gap: 6px; padding: 0 16px 8px; font-size: 15px; cursor: auto; pointer-events: auto;
+  background: var(--card); border-block: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -6px 20px #16202b26;
+  transform: translateY(105%); visibility: hidden; transition: transform .22s ease-out, visibility 0s .22s;
+}
+.card.open .sheet { transform: none; visibility: visible; transition: transform .22s ease-out; }
+.sheet > * { flex: none; }
+.sheet .head { position: sticky; top: 0; display: flex; align-items: flex-start; gap: 8px; margin-right: -10px; padding-top: 6px; background: var(--card); }
+.sheet h2 { flex: 1; padding-top: 10px; font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
+.sheet .shut { flex: none; width: 44px; border: 0; background: none; padding: 0; display: grid; place-content: center; }
+.shut svg { width: 20px; height: 20px; }
+.sheet img { width: 100%; }
+.sheet a { align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; }
 .by { color: var(--soft); }
-.facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; margin-top: 6px; }
+.facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; }
 .facts b { font-size: 18px; font-variant-numeric: tabular-nums; }
-.links { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 2px; }
-.links button { border: 0; background: none; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 a { color: var(--navy); text-underline-offset: 3px; }
-.links a { display: inline-flex; align-items: center; min-height: 44px; }
-.extra { font-size: 15px; display: grid; gap: 6px; padding-bottom: 4px; }
+/* Stämplarna ligger mitt över bilden. */
 .stamp {
-  position: absolute; top: 26px; padding: 4px 14px; border-radius: 8px; font-size: 26px; font-weight: 750; color: #fff; opacity: 0; z-index: 1;
+  position: absolute; top: calc((100% - var(--cover)) / 2 - 48px); padding: 4px 14px; border-radius: 8px; font-size: 26px; font-weight: 750; color: #fff; opacity: 0; z-index: 3; pointer-events: none;
 }
 .stamp.y { left: 22px; background: var(--yes); transform: rotate(-9deg); }
 .stamp.n { right: 22px; background: var(--ink); transform: rotate(9deg); }
-.card .extra img { height: auto; }
-.tag {
-  position: absolute; top: 8px; left: 50%; translate: -50% 0; white-space: nowrap; padding: 1px 10px;
-  background: var(--wall); border: 1px solid var(--line); border-radius: 6px; font-size: 13px; font-weight: 600;
-}
-.card.train figure { padding-top: 34px; }
-.card.train .stamp { top: 44px; }
-.empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 8px; padding: 24px; color: var(--soft); }
+.empty { position: absolute; inset: 0 0 var(--cover); display: grid; place-content: center; text-align: center; gap: 8px; padding: 24px; color: var(--soft); }
 .empty h2 { color: var(--ink); font-size: 24px; line-height: 1.2; }
 .empty button { justify-self: center; }
 
 #ask {
-  grid-area: 3 / 1; align-self: end; position: relative; z-index: 2; max-height: 100%; overflow-y: auto; margin: 0 6px 6px; padding: 12px;
+  grid-area: 3 / 1; align-self: end; position: relative; z-index: 2; max-height: calc(100% - var(--cover)); overflow-y: auto; margin: 0 6px var(--cover); padding: 12px;
   display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 28px #16202b33;
 }
 #ask .head { display: flex; align-items: center; gap: 10px; }
@@ -130,8 +141,8 @@ a { color: var(--navy); text-underline-offset: 3px; }
 #ask button { padding: 8px 12px; font-size: 15px; }
 .chips button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
 
-#buttons { grid-area: 4 / 1; margin-top: 6px; display: flex; justify-content: center; align-items: center; gap: 26px; }
-#buttons button { width: 64px; height: 64px; border-radius: 50%; padding: 0; display: grid; place-content: center; }
+#buttons { position: absolute; z-index: 3; left: 0; right: 0; bottom: var(--buttons-bottom); display: flex; justify-content: center; align-items: center; gap: 26px; pointer-events: none; }
+#buttons button { width: 64px; height: 64px; border-radius: 50%; padding: 0; display: grid; place-content: center; pointer-events: auto; box-shadow: 0 2px 10px #16202b26; }
 #buttons #undo { width: 48px; height: 48px; color: var(--soft); }
 #buttons #undo svg { width: 20px; height: 20px; }
 #yes { background: var(--yes); border-color: var(--yes); color: #fff; }
@@ -182,9 +193,10 @@ a { color: var(--navy); text-underline-offset: 3px; }
   nav button { flex: 0 0 auto; flex-direction: row; gap: 8px; padding: 0 16px; font-size: 15px; }
   .badge { position: static; }
   #app { padding-top: calc(72px + env(safe-area-inset-top)); }
-  #swipe { padding-bottom: 12px; }
+  #swipe { --card-gap: 12px; --buttons-bottom: 24px; }
+  .card { border-radius: 14px; }
   #list, #taste, #more { padding-bottom: 24px; scroll-padding-bottom: 0; }
   #toast { top: calc(130px + env(safe-area-inset-top)); }
 }
-@media (prefers-reduced-motion: reduce) { .card.moving, #toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .card.moving, .sheet, .card.open .sheet, #toast { transition: none; } }
 #list .lead + .filters { margin-bottom: 12px; }
