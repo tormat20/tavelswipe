@@ -1,9 +1,10 @@
-import { api } from './api.js?v=c4e8e1a8';
-import { train, rank, trainingOrder } from './taste.js?v=c4e8e1a8';
-import { tasteMap, summary, REASONS } from './map.js?v=c4e8e1a8';
-import * as rounds from './rounds.js?v=c4e8e1a8';
-import { isControl } from './control.js?v=c4e8e1a8';
-import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=c4e8e1a8';
+import { api } from './api.js?v=91d209c1';
+import { train, rank, trainingOrder } from './taste.js?v=91d209c1';
+import { tasteMap, summary, REASONS } from './map.js?v=91d209c1';
+import * as rounds from './rounds.js?v=91d209c1';
+import { isControl } from './control.js?v=91d209c1';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=91d209c1';
+import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label } from './categories.js?v=91d209c1';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -17,7 +18,7 @@ function el(tag, props = {}, ...kids) {
 let toastTimer;
 function toast(text) {
   // En öppen dialog ligger överst på sidan, så meddelandet måste ligga i den för att synas.
-  ($('filter').open ? $('filter') : document.body).append($('toast'));
+  (document.querySelector('dialog[open]') ?? document.body).append($('toast'));
   $('toast').textContent = text;
   $('toast').classList.add('on');
   clearTimeout(toastTimer);
@@ -31,6 +32,17 @@ let group = null, groupSeq = 0, redrawTimer, opened = '', names = new Map();
 let mode = null, round = null, userId = null, partner = '', answeredIn = new Map();
 let myName = '', saving = 0;
 const tab = { liked: 'in', matches: 'in', history: 'all' };
+// chosen: valda kategorier i Träna. handpicked: kort som visats med ett val, de räknas aldrig som mätning.
+let chosen = {}, choiceAtOpen = '';
+const handpicked = new Set();
+const hasChoice = () => Object.keys(chosen).length > 0;
+function readChosen() {
+  try { return clean(JSON.parse(localStorage.getItem(`categories:${userId}`))); } catch { return {}; }
+}
+function setChosen(next) {
+  chosen = clean(next);
+  try { localStorage.setItem(`categories:${userId}`, JSON.stringify(chosen)); } catch { /* gäller tills appen stängs */ }
+}
 const modeOf = a => fits(group, a) ? 'buy' : 'train';
 function readRounds() {
   let kept;
@@ -43,7 +55,7 @@ function setRound(m, r) {
   round[m] = r;
   try { localStorage.setItem(`rounds:${userId}`, JSON.stringify(round)); } catch { /* gäller tills appen stängs */ }
 }
-// Kön rymmer alla osedda i läget, så dess längd är hur många som är kvar.
+// Kön rymmer alla osedda i läget (i Träna de som stämmer med valet), så dess längd är hur många som är kvar.
 const hasCard = () => queue.length > 0 && !rounds.done(round[mode], queue.length);
 // Sidan får inte laddas om medan något sparas.
 async function saved(work) {
@@ -57,13 +69,17 @@ const samples = () => [...swipes].filter(([id]) => arts.has(id))
 // Kön innehåller bara det valda lägets verk.
 function rerank(keep) {
   const weights = train(samples());
-  const left = unseen(mode === 'buy').filter(a => a !== keep);
+  const left = waiting(mode).filter(a => a !== keep);
   const n = swipes.size + (keep ? 1 : 0);
-  queue = (mode === 'buy' ? rank : trainingOrder)(weights, left, n);
+  // Ett val gör urvalet ojämnt, så då blandas inga kontrolltavlor in efter ordning.
+  queue = (mode === 'buy' || hasChoice() ? rank : trainingOrder)(weights, left, n);
   if (keep) queue.unshift(keep);
 }
 const unseen = inside => [...arts.values()].filter(a => fits(group, a) === inside && !swipes.has(a.id));
 const anyFits = () => [...arts.values()].some(a => fits(group, a));
+// Det som går att få upp i läget m.
+const inMode = (m, a) => modeOf(a) === m && (m === 'buy' || inChoice(chosen, a));
+const waiting = m => [...arts.values()].filter(a => inMode(m, a) && !swipes.has(a.id));
 
 // crop är [topp, höger, botten, vänster] i originalpixlar: rummet runt tavlan skärs bort.
 const cropped = a => a.crop?.length === 4;
@@ -193,13 +209,24 @@ function emptyBuy() {
       unseen(false).length ? button('Träna smaken', () => setMode('train')) : null)
     : emptyState('Inget ryms i filtret', 'Ändra priset eller storleken för att se fler tavlor.', changeButton('main'));
 }
+function emptyTrain() {
+  return hasChoice()
+    ? emptyState('Inga fler med det valet', null, button('Visa alla kategorier', clearChoice, 'main'))
+    : emptyState(unseen(true).length ? 'Du har svarat på allt utanför filtret' : 'Du har svarat på alla');
+}
 function drawStack() {
   const stack = $('stack');
   $('filter-row').hidden = mode !== 'buy';
   $('filter-text').textContent = describe(group);
+  $('category-row').hidden = mode !== 'train';
+  $('category-text').textContent = label(chosen);
+  $('category-left').textContent = `${number(waiting('train').length)} kvar`;
+  $('category-clear').hidden = !hasChoice();
+  // Även kortet bakom märks, eftersom det kan ligga kvar överst när valet ändras.
+  if (mode === 'train' && hasChoice()) for (const a of queue.slice(0, 2)) handpicked.add(a.id);
+  if ($('categories').open) drawCategories();
   if (!queue.length) {
-    stack.replaceChildren(mode === 'buy' ? emptyBuy()
-      : emptyState(unseen(true).length ? 'Du har svarat på allt utanför filtret' : 'Du har svarat på alla'));
+    stack.replaceChildren(mode === 'buy' ? emptyBuy() : emptyTrain());
   } else if (!hasCard()) {
     const { n, yes } = round[mode];
     stack.replaceChildren(emptyState('Rundan är klar', `${n} svar, ${yes} ja.`,
@@ -223,7 +250,7 @@ function drawRound() {
 const number = v => v.toLocaleString('sv-SE');
 function counts() {
   const buy = unseen(true).length, train = unseen(false).length;
-  for (const [m, text, n] of [['buy', 'Inom filter', buy], ['train', 'Utanför filter', train]])
+  for (const [m, text, n] of [['buy', 'Swipea', buy], ['train', 'Träna', train]])
     $(`mode-${m}`).replaceChildren(el('span', { textContent: text + ' ' }), el('span', { className: 'count', textContent: `(${number(n)})` }));
   for (const m of ['buy', 'train']) $(`mode-${m}`).setAttribute('aria-pressed', m === mode);
   $('n-swipe').textContent = buy || '';
@@ -247,7 +274,8 @@ async function decide(liked) {
   c.classList.add('moving');
   c.style.transform = `translateX(${liked ? 130 : -130}%) rotate(${liked ? 14 : -14}deg)`;
   try {
-    await Promise.all([api.swipe(a.id, liked, mode === 'train' && isControl(a.id)), new Promise(r => setTimeout(r, small ? 0 : 230))]);
+    const control = mode === 'train' && !hasChoice() && !handpicked.has(a.id) && isControl(a.id);
+    await Promise.all([api.swipe(a.id, liked, control), new Promise(r => setTimeout(r, small ? 0 : 230))]);
     swipes.set(a.id, liked);
     reasons.delete(a.id);
     history.push(a.id);
@@ -462,7 +490,7 @@ function redrawFilter() {
   clearTimeout(redrawTimer);
   if (busy || saving || document.querySelector('.card.dragging')) { redrawTimer = setTimeout(redrawFilter, 500); return; }
   const keep = arts.get(queue[0]?.id);
-  rerank(keep && !swipes.has(keep.id) && modeOf(keep) === mode ? keep : undefined);
+  rerank(keep && !swipes.has(keep.id) && inMode(mode, keep) ? keep : undefined);
   drawStack();
   if (view in CHOICES) drawList();
   if (view === 'more') drawMore();
@@ -541,6 +569,57 @@ async function saveFilter(e) {
     toast('Kunde inte spara filtret. Kolla nätet och försök igen.');
   }
   $('filter-save').disabled = false;
+}
+
+// Arket med kategorier byggs en gång; drawCategories uppdaterar antal, val och ordning.
+const categoryParts = CATEGORIES.map(c => {
+  const picked = el('span', { className: 'picked' });
+  const options = c.values.map(([value, name]) => {
+    const count = el('span', { className: 'count' });
+    const b = el('button', { type: 'button', onclick: () => toggleChoice(c.key, value) }, el('span', { textContent: name + ' ' }), count);
+    return { value, b, count };
+  });
+  const chips = el('div', { className: 'chips' });
+  chips.append(...options.map(o => o.b));
+  const box = el('details', {}, el('summary', {}, el('b', { textContent: c.name }), picked), chips);
+  return { c, box, picked, chips, options };
+});
+function toggleChoice(key, value) {
+  const now = chosen[key] ?? [];
+  setChosen({ ...chosen, [key]: now.includes(value) ? now.filter(v => v !== value) : [...now, value] });
+  drawCategories();
+}
+function drawCategories() {
+  const found = countCategories(chosen, unseen(false));
+  for (const { c, picked, chips, options } of categoryParts) {
+    const n = found[c.key];
+    picked.textContent = chosenNames(chosen, c).join(', ');
+    for (const { value, b, count } of options) {
+      const on = !!chosen[c.key]?.includes(value);
+      count.textContent = number(n[value]);
+      b.setAttribute('aria-pressed', on);
+      b.disabled = !on && !n[value];
+    }
+    // Flyttas bara när ordningen ändrats, annars tappar den tryckta knappen fokus.
+    const sorted = [...options].sort((x, y) => n[y.value] - n[x.value]).map(o => o.b);
+    if (sorted.some((b, i) => chips.children[i] !== b)) chips.append(...sorted);
+  }
+  const left = waiting('train').length;
+  $('category-show').textContent = left ? `Visa ${number(left)} ${left === 1 ? 'tavla' : 'tavlor'}` : 'Inga tavlor kvar';
+  $('category-show').disabled = !left;
+  $('category-reset').disabled = !hasChoice();
+}
+function openCategories() {
+  choiceAtOpen = JSON.stringify(chosen);
+  for (const { c, box } of categoryParts) box.open = hasChoice() ? !!chosen[c.key] : c.key === 'technique';
+  drawCategories();
+  $('categories').showModal();
+  $('category-list').scrollTop = 0;
+}
+function clearChoice() {
+  setChosen({});
+  redrawFilter();
+  $('category-open').focus();
 }
 
 const listFormat = new Intl.ListFormat('sv');
@@ -709,6 +788,7 @@ async function load() {
   if (userId !== user?.id) {
     userId = user?.id;
     round = readRounds();
+    chosen = readChosen();
   }
   if (!group || seq === groupSeq) group = pickGroup(g);
   const current = queue[0]?.id;
@@ -722,7 +802,7 @@ async function load() {
   // Appen börjar alltid inom filtret, även när allt där är sett. Då syns vägen till filtret och till träningen.
   mode ??= 'buy';
   const keep = arts.get(current);
-  rerank(keep && !swipes.has(current) && modeOf(keep) === mode ? keep : undefined);
+  rerank(keep && !swipes.has(current) && inMode(mode, keep) ? keep : undefined);
 }
 function drawAccount(user) {
   const name = myName || user?.email || '';
@@ -777,6 +857,22 @@ $('filter').onclose = () => {
   // Raden kan ha ritats om, så den letas upp på nytt.
   (view === 'swipe' ? $('filter-row') : view === 'more' ? $('more-filter') : $('list').querySelector('.filter-row'))?.focus();
 };
+$('category-open').onclick = openCategories;
+$('category-clear').onclick = clearChoice;
+$('category-list').append(...categoryParts.map(p => p.box));
+$('category-close').onclick = $('category-show').onclick = () => $('categories').close();
+$('category-reset').onclick = () => {
+  setChosen({});
+  drawCategories();
+  // Knappen stängs av när inget är valt, så fokus flyttas vidare.
+  $('categories-title').focus();
+};
+// Kön räknas om först nu, med samma skydd för det översta kortet som vid ändrat filter.
+$('categories').onclose = () => {
+  document.body.append($('toast'));
+  if (JSON.stringify(chosen) !== choiceAtOpen) redrawFilter();
+  $('category-open').focus();
+};
 $('push').onclick = () => togglePush();
 $('nudge-on').onclick = () => togglePush(false);
 $('nudge-off').onclick = () => {
@@ -808,7 +904,7 @@ $('login').onsubmit = async e => {
   b.disabled = false;
 };
 addEventListener('keydown', e => {
-  if (view !== 'swipe' || $('app').hidden || $('filter').open || e.target.closest('input') || e.repeat) return;
+  if (view !== 'swipe' || $('app').hidden || document.querySelector('dialog[open]') || e.target.closest('input') || e.repeat) return;
   if (e.key === 'Escape') $('stack').querySelector('.top.open')?.close();
   if (e.key === 'ArrowRight') decide(true);
   if (e.key === 'ArrowLeft') decide(false);

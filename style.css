@@ -210,13 +210,13 @@ a { color: var(--navy); text-underline-offset: 3px; }
 #list .filter-row + .grid, #list .filter-row + .empty { margin-top: 8px; }
 
 /* Ett ark från nederkanten på telefon, en ruta mitt på större skärmar. */
-#filter {
+.panel {
   width: 100%; max-width: 620px; max-height: calc(100dvh - 12px - env(safe-area-inset-top)); margin: auto auto 0; overflow-y: auto; overscroll-behavior: contain;
   padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); border: 0; border-radius: 22px 22px 0 0; background: var(--card); color: var(--ink);
 }
-#filter::backdrop { background: rgb(22 32 43 / .5); }
+.panel::backdrop { background: rgb(22 32 43 / .5); }
 #filter-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-#filter h2 { font-size: 22px; outline: 0; }
+.panel h2 { font-size: 22px; line-height: 1.25; outline: 0; }
 .prices { display: grid; grid-template-columns: repeat(auto-fit, minmax(8em, 1fr)); gap: 10px; }
 .prices label { display: grid; gap: 4px; }
 .prices span { display: flex; align-items: center; gap: 6px; }
@@ -233,7 +233,34 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .switch input:checked { background: var(--navy); }
 .switch input:checked::before { left: 23px; }
 #filter-count { min-height: 1.5em; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
-#filter .actions { flex-wrap: nowrap; }
-#filter .actions button { flex: 1; }
+.panel .actions { flex-wrap: nowrap; }
+.panel .actions button { flex: 1; }
 #filter-changed { font-size: 14px; text-align: center; }
-@media (min-width: 700px) { #filter { width: 420px; margin: auto; border-radius: 16px; } }
+@media (min-width: 700px) { .panel { width: 420px; margin: auto; border-radius: 16px; } }
+
+/* Raden i Träna: som filterraden, med ett kryss när något är valt. */
+#category-row { grid-area: 1 / 1; display: flex; align-items: center; margin-bottom: 2px; }
+#category-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+#category-left { flex: none; font-variant-numeric: tabular-nums; }
+#category-left::before { content: '· '; }
+#category-clear { flex: none; width: 44px; padding: 0; border: 0; background: none; display: grid; place-content: center; color: var(--soft); }
+#category-clear svg { width: 18px; height: 18px; }
+
+/* Arket med kategorier: listan rullar, rubriken och knapparna ligger kvar. */
+#categories { overflow: hidden; }
+#categories[open] { display: flex; flex-direction: column; gap: 10px; }
+#categories .head { display: flex; align-items: flex-start; gap: 8px; }
+#categories h2 { flex: 1; padding-top: 8px; }
+#categories .shut { flex: none; width: 44px; margin-right: -10px; padding: 0; border: 0; background: none; display: grid; place-content: center; }
+#category-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#category-list details { border-top: 1px solid var(--line); }
+#category-list summary { display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; }
+#category-list summary::after { content: '+'; margin-left: auto; padding: 0 6px; color: var(--soft); font-size: 20px; }
+#category-list details[open] summary::after { content: '−'; }
+#category-list summary::-webkit-details-marker { display: none; }
+#category-list summary { list-style: none; }
+#category-list summary:focus-visible { outline: 3px solid var(--navy); outline-offset: -3px; }
+.picked { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); font-size: 14px; }
+#category-list .chips { padding: 2px 3px 12px; }
+#category-list .chips button { padding: 8px 12px; font-size: 15px; }
+#category-list .count { opacity: .7; font-variant-numeric: tabular-nums; }

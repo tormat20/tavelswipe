@@ -1,3 +1,5 @@
+import { CATEGORIES } from './categories.js?v=91d209c1';
+
 const URL_ = 'https://fyhcaqfrfsmwudffaxdx.supabase.co';
 // Den här nyckeln är gjord för att ligga öppet; databasens regler styr vad en inloggad person når.
 const KEY = 'sb_publishable_ndVM1YzYkOM9Ln49YatgvA_OSUcCK1w';
@@ -20,7 +22,7 @@ function real() {
     signIn: async (email, password) => { ok(await sb.auth.signInWithPassword({ email, password })); },
     signOut: () => sb.auth.signOut({ scope: 'local' }),
     members: async () => ok(await sb.from('members').select('user_id,name')),
-    artworks: () => all(() => sb.from('artworks').select('id,title,artist,url,image,price,width_cm,height_cm,size,genres,technique,styles,look,available,sold,gone,crop,training').order('id')),
+    artworks: () => all(() => sb.from('artworks').select('id,title,artist,url,image,price,width_cm,height_cm,size,genres,technique,styles,subjects,materials,look,available,sold,gone,crop,training').order('id')),
     groups: async () => ok(await sb.from('groups').select('id,name,owner,price_min,price_max,sizes,only_unsold,changed_by,changed_at').order('id')),
     setFilter: async (id, { price_min, price_max, sizes, only_unsold }) =>
       ok(await sb.from('groups').update({ price_min, price_max, sizes, only_unsold }).eq('id', id).select().single()),
@@ -46,6 +48,12 @@ function real() {
   };
 }
 
+// demo.json saknar motiv och material: påhittade men fasta ur id, så att kategorierna går att prova.
+function invented(a) {
+  const pick = (key, n) => { const { values } = CATEGORIES.find(c => c.key === key); return values[n % values.length][0]; };
+  return { ...a, subjects: a.subjects ?? [pick('subject', a.id)], materials: a.materials ?? [pick('material', a.id % 7)] };
+}
+
 // Bara för att prova sidan lokalt, utan konto: http://localhost:4173/?demo
 function fake() {
   const sw = new Map();
@@ -56,7 +64,7 @@ function fake() {
     price_min: 4000, price_max: 10000, sizes: ['large', 'oversized'], only_unsold: true, changed_by: null, changed_at: null };
   return {
     user: async () => ({ id: 'jag' }), signOut: async () => {}, members: async () => [{ user_id: 'jag', name: 'Demo' }, { user_id: 'du', name: 'Partner' }].slice(0, alone ? 1 : 2),
-    artworks: async () => (await fetch('demo.json')).json(),
+    artworks: async () => (await (await fetch('demo.json')).json()).map(invented),
     groups: async () => [{ ...group }],
     setFilter: async (id, value) => { fail(); return { ...Object.assign(group, value, { changed_by: 'jag', changed_at: new Date().toISOString() }) }; },
     about: async id => (await (await fetch('demo.json')).json()).find(a => a.id === id)?.about,

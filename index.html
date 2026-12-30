@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=c4e8e1a8">
+<link rel="stylesheet" href="style.css?v=91d209c1">
 </head>
 <body>
 <p id="loading">Hämtar tavlor …</p>
@@ -32,9 +32,9 @@
 <div id="app" hidden>
   <header id="top">
     <h1 id="title" hidden></h1>
-    <div id="modes" class="seg" role="group" aria-label="Vad vill du swipea?">
-      <button type="button" id="mode-buy" aria-pressed="false">Inom filter</button>
-      <button type="button" id="mode-train" aria-pressed="false">Utanför filter</button>
+    <div id="modes" class="seg" role="group" aria-label="Swipea eller träna">
+      <button type="button" id="mode-buy" aria-pressed="false">Swipea</button>
+      <button type="button" id="mode-train" aria-pressed="false">Träna</button>
     </div>
     <button type="button" id="account" data-view="more" aria-label="Inställningar">
       <span id="me"></span>
@@ -73,6 +73,17 @@
       <span class="sr">Ändra filtret: </span>
       <span id="filter-text"></span>
     </button>
+    <div id="category-row" hidden>
+      <button type="button" id="category-open" class="filter-row" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+        <span class="sr">Välj kategorier: </span>
+        <span id="category-text"></span>
+        <span id="category-left"></span>
+      </button>
+      <button type="button" id="category-clear" aria-label="Visa alla kategorier" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
     <div id="nudge" hidden>
       <p>Få en notis när det finns nya tavlor</p>
       <button type="button" id="nudge-on" class="main">Slå på</button>
@@ -121,7 +132,7 @@
   </main>
 </div>
 
-<dialog id="filter" aria-labelledby="filter-title">
+<dialog id="filter" class="panel" aria-labelledby="filter-title">
   <form id="filter-form" novalidate>
     <h2 id="filter-title" tabindex="-1" autofocus>Filter</h2>
     <p id="filter-who" class="by"></p>
@@ -142,11 +153,23 @@
   </form>
 </dialog>
 
+<dialog id="categories" class="panel" aria-labelledby="categories-title">
+  <div class="head">
+    <h2 id="categories-title" tabindex="-1" autofocus>Vad vill du träna på?</h2>
+    <button type="button" id="category-close" class="shut" aria-label="Stäng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="category-list"></div>
+  <div class="actions">
+    <button type="button" id="category-reset">Rensa</button>
+    <button type="button" id="category-show" class="main"></button>
+  </div>
+</dialog>
+
 <div id="toast" role="status"></div>
 <template id="icon-info"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></template>
 <template id="icon-filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></template>
 <template id="icon-close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></template>
-<script src="vendor/supabase.js?v=c4e8e1a8"></script>
-<script type="module" src="app.js?v=c4e8e1a8"></script>
+<script src="vendor/supabase.js?v=91d209c1"></script>
+<script type="module" src="app.js?v=91d209c1"></script>
 </body>
 </html>
