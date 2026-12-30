@@ -1,4 +1,4 @@
-import { CATEGORIES } from './categories.js?v=91d209c1';
+import { CATEGORIES } from './categories.js?v=4ff694a7';
 
 const URL_ = 'https://fyhcaqfrfsmwudffaxdx.supabase.co';
 // Den här nyckeln är gjord för att ligga öppet; databasens regler styr vad en inloggad person når.
@@ -23,13 +23,19 @@ function real() {
     signOut: () => sb.auth.signOut({ scope: 'local' }),
     members: async () => ok(await sb.from('members').select('user_id,name')),
     artworks: () => all(() => sb.from('artworks').select('id,title,artist,url,image,price,width_cm,height_cm,size,genres,technique,styles,subjects,materials,look,available,sold,gone,crop,training').order('id')),
-    groups: async () => ok(await sb.from('groups').select('id,name,owner,price_min,price_max,sizes,only_unsold,changed_by,changed_at').order('id')),
-    setFilter: async (id, { price_min, price_max, sizes, only_unsold }) =>
-      ok(await sb.from('groups').update({ price_min, price_max, sizes, only_unsold }).eq('id', id).select().single()),
+    groups: async () => ok(await sb.from('groups').select('id,name,owner,needed,price_min,price_max,sizes,only_unsold,changed_by,changed_at').order('id')),
+    // value har bara de kolumner som ändrats: filtrets fyra, needed, eller båda.
+    setFilter: async (id, value) => ok(await sb.from('groups').update(value).eq('id', id).select().single()),
+    // Vilka som är med, bara i grupperna man själv är med i.
+    groupMembers: () => all(() => sb.from('group_members').select('group_id,user_id').order('group_id').order('user_id')),
+    allGroups: async () => ok(await sb.rpc('all_groups')),
+    createGroup: async (group_name, invite) => ok(await sb.rpc('create_group', { group_name, invite })),
+    joinGroup: async group_id => { ok(await sb.rpc('join_group', { group_id })); },
+    leaveGroup: async group_id => { ok(await sb.rpc('leave_group', { group_id })); },
     about: async id => ok(await sb.from('artworks').select('about').eq('id', id).single()).about,
     scores: async () => ok(await sb.from('model_scores').select('day,likes,passes,profile,encoder,diff_low,diff_high').order('day', { ascending: false }).limit(1))[0] ?? null,
     swipes: () => all(() => sb.from('swipes').select('artwork_id,liked,reasons,created_at').order('created_at').order('artwork_id')),
-    matches: async () => ok(await sb.rpc('my_matches')),
+    groupMatches: () => all(() => sb.rpc('group_matches').order('group_id').order('artwork_id')),
     lastRun: async () => ok(await sb.from('runs').select('ran_at,ok,available,added').order('id', { ascending: false }).limit(1))[0],
     swipe: async (artwork_id, liked, control) => { ok(await sb.from('swipes').upsert({ artwork_id, liked, control, reasons: [], created_at: new Date().toISOString() })); },
     // Ett ändrat svar behåller sin tid, så att historiken och kontrollsvaren stämmer.
@@ -60,17 +66,43 @@ function fake() {
   // ?demo&ensam visar en person som inte är ihopkopplad med någon.
   const alone = new URLSearchParams(location.search).has('ensam');
   const fail = () => { if (window.failNext) { window.failNext = false; throw new Error('demo'); } };
-  const group = { id: 1, name: alone ? 'Bara jag' : 'Demo och Partner', owner: alone ? 'jag' : null,
-    price_min: 4000, price_max: 10000, sizes: ['large', 'oversized'], only_unsold: true, changed_by: null, changed_at: null };
+  const people = [['jag', 'Demo'], ['du', 'Maria'], ['p', 'Patrik'], ['a', 'Alex']].slice(0, alone ? 1 : 4).map(([user_id, name]) => ({ user_id, name }));
+  // De andras påhittade ja, fasta ur id.
+  const likes = { du: id => id % 2 === 1, p: id => id % 3 === 0, a: id => id % 5 === 0 };
+  const made = (id, name, members, invited = false, owner = null) => ({ id, name, owner, members, invited, needed: 2,
+    price_min: 4000, price_max: 10000, sizes: ['large', 'oversized'], only_unsold: true, changed_by: null, changed_at: null });
+  let groups = [made(1, 'Bara jag', ['jag'], false, 'jag'), ...(alone ? [] : [
+    made(2, 'Demo och Maria', ['jag', 'du']), made(3, 'Sommarstugan', ['jag', 'du', 'p']),
+    made(4, 'Patriks vardagsrum', ['p'], true), made(5, 'Kontoret', ['a'])])];
+  const find = id => groups.find(g => g.id === id);
+  const mine = () => groups.filter(g => g.members.includes('jag'));
+  const row = ({ members, invited, ...g }) => ({ ...g });
   return {
-    user: async () => ({ id: 'jag' }), signOut: async () => {}, members: async () => [{ user_id: 'jag', name: 'Demo' }, { user_id: 'du', name: 'Partner' }].slice(0, alone ? 1 : 2),
+    user: async () => ({ id: 'jag' }), signOut: async () => {}, members: async () => people,
     artworks: async () => (await (await fetch('demo.json')).json()).map(invented),
-    groups: async () => [{ ...group }],
-    setFilter: async (id, value) => { fail(); return { ...Object.assign(group, value, { changed_by: 'jag', changed_at: new Date().toISOString() }) }; },
+    groups: async () => mine().map(row),
+    setFilter: async (id, value) => { fail(); return row(Object.assign(find(id), value, { changed_by: 'jag', changed_at: new Date().toISOString() })); },
+    groupMembers: async () => mine().flatMap(g => g.members.map(user_id => ({ group_id: g.id, user_id }))),
+    allGroups: async () => groups.filter(g => g.owner === null).map(g => ({ id: g.id, name: g.name, invited: g.invited, joined: g.members.includes('jag') })),
+    createGroup: async (name, invite) => {
+      fail();
+      const id = Math.max(...groups.map(g => g.id)) + 1;
+      groups.push(made(id, name.trim(), ['jag']));
+      return id;
+    },
+    joinGroup: async id => { fail(); const g = find(id); g.members.push('jag'); g.invited = false; },
+    leaveGroup: async id => {
+      fail();
+      const g = find(id);
+      g.members = g.members.filter(x => x !== 'jag');
+      g.needed = Math.max(2, Math.min(g.needed, g.members.length));
+      if (!g.members.length) groups = groups.filter(x => x !== g);
+    },
     about: async id => (await (await fetch('demo.json')).json()).find(a => a.id === id)?.about,
     scores: async () => ({ day: '2026-12-29', likes: 42, passes: 61, profile: 0.66, encoder: 0.71, diff_low: -0.02, diff_high: 0.12 }),
     swipes: async () => [...sw].map(([artwork_id, s]) => ({ artwork_id, ...s })),
-    matches: async () => [...sw].filter(([id, s]) => !alone && s.liked && id % 2).map(([id]) => id),
+    groupMatches: async () => mine().filter(g => g.owner === null).flatMap(g => [...sw].filter(([, s]) => s.liked).map(([id]) => (
+      { group_id: g.id, artwork_id: id, people: g.members.filter(x => likes[x]?.(id)) })).filter(r => r.people.length && r.people.length + 1 >= g.needed)),
     lastRun: async () => ({ ran_at: new Date().toISOString(), ok: true, available: 117, added: 5 }),
     swipe: async (id, liked, control) => { fail(); sw.set(id, { liked, control, reasons: [] }); },
     change: async (id, liked) => { fail(); sw.set(id, { liked, reasons: [] }); },

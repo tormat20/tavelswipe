@@ -1,10 +1,11 @@
-import { api } from './api.js?v=91d209c1';
-import { train, rank, trainingOrder } from './taste.js?v=91d209c1';
-import { tasteMap, summary, REASONS } from './map.js?v=91d209c1';
-import * as rounds from './rounds.js?v=91d209c1';
-import { isControl } from './control.js?v=91d209c1';
-import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=91d209c1';
-import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label } from './categories.js?v=91d209c1';
+import { api } from './api.js?v=4ff694a7';
+import { train, rank, trainingOrder } from './taste.js?v=4ff694a7';
+import { tasteMap, summary, REASONS } from './map.js?v=4ff694a7';
+import * as rounds from './rounds.js?v=4ff694a7';
+import { isControl } from './control.js?v=4ff694a7';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=4ff694a7';
+import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label } from './categories.js?v=4ff694a7';
+import { ordered, choose, matchesIn, withWhom } from './groups.js?v=4ff694a7';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -25,11 +26,14 @@ function toast(text) {
   toastTimer = setTimeout(() => $('toast').classList.remove('on'), 3200);
 }
 
-let arts = new Map(), swipes = new Map(), matches = new Set(), queue = [], history = [], reasons = new Map(), askId = null, view = 'swipe', lastRun = null, busy = false;
+// rows: matchningar per grupp, från databasen.
+let arts = new Map(), swipes = new Map(), rows = [], queue = [], history = [], reasons = new Map(), askId = null, view = 'swipe', lastRun = null, busy = false;
 // mode: 'buy' (inom filtret) eller 'train' (utanför). Varje läge har sin egen runda.
-// group: den grupp vars filter gäller. groupSeq räknas upp vid sparning, så att ett äldre svar inte skriver över det nya.
+// group: den valda gruppen, vars filter gäller. groupSeq räknas upp vid ändringar, så att ett äldre svar inte skriver över det nya.
 let group = null, groupSeq = 0, redrawTimer, opened = '', names = new Map();
-let mode = null, round = null, userId = null, partner = '', answeredIn = new Map();
+// groups: mina grupper, crew: vilka som är med i dem, everyGroup: alla delade grupper vid namn.
+let groups = [], crew = new Map(), everyGroup = [], savedGroup = null;
+let mode = null, round = null, userId = null, answeredIn = new Map();
 let myName = '', saving = 0;
 const tab = { liked: 'in', matches: 'in', history: 'all' };
 // chosen: valda kategorier i Träna. handpicked: kort som visats med ett val, de räknas aldrig som mätning.
@@ -216,6 +220,7 @@ function emptyTrain() {
 }
 function drawStack() {
   const stack = $('stack');
+  drawGroupBits();
   $('filter-row').hidden = mode !== 'buy';
   $('filter-text').textContent = describe(group);
   $('category-row').hidden = mode !== 'train';
@@ -254,7 +259,7 @@ function counts() {
     $(`mode-${m}`).replaceChildren(el('span', { textContent: text + ' ' }), el('span', { className: 'count', textContent: `(${number(n)})` }));
   for (const m of ['buy', 'train']) $(`mode-${m}`).setAttribute('aria-pressed', m === mode);
   $('n-swipe').textContent = buy || '';
-  $('n-matches').textContent = [...matches].filter(id => arts.has(id)).length || '';
+  $('n-matches').textContent = [...matchesIn(rows, null)].filter(id => arts.has(id)).length || '';
 }
 function setMode(m) {
   // Ett svar som håller på att sparas hör till det gamla lägets kö.
@@ -330,10 +335,11 @@ function openAsk(a) {
 }
 async function checkMatch(a) {
   try {
-    matches = new Set(await api.matches());
+    rows = await api.groupMatches();
     counts();
     countFilters();
-    if (matches.has(a.id)) toast(`Matchning! Ni gillar båda ${a.title}.`);
+    const others = withWhom(rows, a.id, names, userId);
+    if (others.length) toast(`Matchning med ${listFormat.format(others)}! Ni gillar ${others.length > 1 ? 'alla' : 'båda'} ${a.title}.`);
   } catch { /* visas nästa gång matchningarna hämtas */ }
 }
 async function undo() {
@@ -348,7 +354,7 @@ async function undo() {
     if (answered) setRound(answered, rounds.undo(round[answered], liked));
     swipes.delete(id);
     reasons.delete(id);
-    matches.delete(id);
+    dropMatch(id);
     closeAsk();
     const back = arts.get(id);
     if (back) mode = modeOf(back);
@@ -358,12 +364,18 @@ async function undo() {
   drawStack();
 }
 
+const dropMatch = id => { rows = rows.filter(r => r.artwork_id !== id); };
+const shared = () => ordered(groups.filter(g => g.owner === null));
+// Under Alla används inte den valda gruppen. Utan delade grupper finns bara ett filter, och då gäller det som förut.
+const byGroup = () => view === 'history' || tab[view] === 'in' || !shared().length;
+
 function tile(a) {
   // Ett verk utan svar har inget att ändra.
   const seen = swipes.has(a.id);
   const answer = view === 'history' && seen ? el('span', { className: 'answer' }) : null;
   // Under Filter ryms allt, så där märks bara det som inte går att köpa.
-  const off = whyNot(group, a) ?? unavailable(a);
+  const off = (byGroup() ? whyNot(group, a) : null) ?? unavailable(a);
+  const others = view === 'matches' && tab.matches === 'all' ? withWhom(rows, a.id, names, userId) : [];
   const pic = link(a, picture(a, 400, 'lazy'), off ? el('span', { className: 'off', textContent: off }) : null, answer);
   pic.className = 'pic';
   const change = el('button', { type: 'button' });
@@ -378,7 +390,7 @@ function tile(a) {
     change.disabled = true;
     try {
       await saved(api.change(a.id, liked));
-      swipes.set(a.id, liked); reasons.delete(a.id); matches.delete(a.id);
+      swipes.set(a.id, liked); reasons.delete(a.id); dropMatch(a.id);
       if (askId === a.id) closeAsk();
       history = history.filter(x => x !== a.id);
       rerank(queue[0]); drawStack(); label(); countFilters();
@@ -388,7 +400,8 @@ function tile(a) {
   };
   label();
   return el('article', { className: 'tile' }, pic,
-    el('div', {}, el('h3', { textContent: a.title }), el('p', { textContent: a.artist }), el('p', { textContent: `${kr(a.price)}, ${size(a)}` })),
+    el('div', {}, el('h3', { textContent: a.title }), el('p', { textContent: a.artist }), el('p', { textContent: `${kr(a.price)}, ${size(a)}` }),
+      others.length ? el('p', { className: 'with', textContent: `Med ${listFormat.format(others)}` }) : null),
     seen ? change : null);
 }
 
@@ -402,7 +415,7 @@ const CHOICES = {
 // Gillade och Matcher: vad som står när det inte finns något alls, respektive inget i filtret.
 const EMPTY = {
   liked: ['Inga gillade tavlor än', 'Swipea höger på en tavla så sparas den här.'],
-  matches: ['Inga matchningar än', 'Här hamnar tavlor som ni båda har swipeat höger på.'],
+  matches: ['Inga matchningar än', 'Här hamnar tavlor som ni i en grupp har swipeat höger på.'],
   history: {
     all: ['Ingen historik än', 'Här hamnar alla dina ja och nej.'],
     yes: ['Inga ja än', 'Här hamnar tavlor du svarat ja på.'],
@@ -419,8 +432,9 @@ const inside = (a, key) => key === 'all' || fits(group, a);
 function listed(v, key) {
   if (key === 'unseen') return [...arts.values()].filter(a => !swipes.has(a.id)).sort((a, b) => a.id - b.id);
   const answers = [...swipes].reverse().filter(([id]) => arts.has(id));
+  const matched = v === 'matches' && matchesIn(rows, key === 'all' ? null : group.id);
   const keep = v === 'history' ? ([, liked]) => key === 'all' || liked === (key === 'yes')
-    : ([id, liked]) => liked && (v !== 'matches' || matches.has(id)) && inside(arts.get(id), key);
+    : ([id, liked]) => liked && (!matched || matched.has(id)) && inside(arts.get(id), key);
   return answers.filter(keep).map(([id]) => arts.get(id));
 }
 // Antalen kan ändras medan rutorna ligger kvar.
@@ -430,12 +444,13 @@ function countFilters() {
 }
 function drawList() {
   const v = view, key = tab[v];
-  if (v === 'matches' && !partner) {
-    $('list').replaceChildren(emptyState('Inte ihopkopplad än', 'När du är ihopkopplad med någon hamnar tavlor ni båda gillar här.'));
+  if (v === 'matches' && !shared().length) {
+    $('list').replaceChildren(emptyState('Ingen grupp än', 'Skapa en grupp eller gå med i en, så hamnar tavlor ni gillar här.',
+      button('Visa grupper', () => openView('more'), 'main')));
     return;
   }
   const list = listed(v, key);
-  if (v !== 'history') list.sort((a, b) => fits(group, b) - fits(group, a));
+  if (v !== 'history' && byGroup()) list.sort((a, b) => fits(group, b) - fits(group, a));
 
   const choice = el('div', { className: 'seg filters', role: 'group', ariaLabel: 'Visa' },
     ...CHOICES[v].map(([k, text]) => {
@@ -449,7 +464,8 @@ function drawList() {
       return b;
     }));
   const seen = [...swipes.keys()].filter(id => arts.has(id)).length;
-  const text = v === 'matches' ? `Tavlor som både du och ${partner} gillat.`
+  const own = v === 'matches' && key === 'in' && group.owner !== null;
+  const text = v === 'matches' ? (key === 'all' ? 'Matchningar i alla grupper.' : own ? null : `Matchningar i ${group.name}.`)
     : v === 'history' ? `Du har sett ${number(seen)} av ${number(arts.size)} verk.`
     : key === 'all' ? 'Allt du svarat ja på.' : null;
   const lead = text && el('p', { className: 'lead', textContent: text });
@@ -462,8 +478,12 @@ function drawList() {
   };
   add();
   // I historiken står meningen överst, annars under valet den förklarar.
-  const head = v === 'history' ? [lead, choice] : [choice, key === 'in' ? filterRow() : null, lead];
+  const head = v === 'history' ? [lead, choice]
+    : [choice, key === 'in' ? el('div', { className: 'bar' }, ...[shared().length ? groupSelect() : null, filterRow()].filter(Boolean)) : null, lead];
   const nothing = () => v === 'history' ? emptyState(...EMPTY[v][key])
+    : own ? emptyState('Bara jag har inga matchningar', 'Välj en grupp för att se matchningar.')
+    : v === 'matches' && key === 'in' && rows.length && !matchesIn(rows, group.id).size
+      ? emptyState(`Inga matchningar i ${group.name} än`, 'Matchningar i andra grupper finns under Alla.')
     : key === 'in' && listed(v, 'all').length ? emptyState(...OUTSIDE[v], changeButton('main'))
     : emptyState(...EMPTY[v]);
   $('list').replaceChildren(...[...head, ...(list.length ? [grid, more] : [nothing()])].filter(Boolean));
@@ -475,8 +495,6 @@ function filterRow() {
     icon('icon-filter'), el('span', { className: 'sr', textContent: 'Ändra filtret: ' }), el('span', { textContent: describe(group) }));
 }
 
-// Den delade gruppens filter gäller före det egna.
-const pickGroup = list => list.find(g => g.owner === null) ?? list.find(g => g.owner === userId);
 const filterKey = g => JSON.stringify([g.id, g.price_min, g.price_max, [...g.sizes].sort(), g.only_unsold]);
 function setGroup(next) {
   if (!next) return;
@@ -485,6 +503,57 @@ function setGroup(next) {
   if ($('filter').open) drawChanged();
   if (changed) redrawFilter();
 }
+
+// Valet av grupp: ett och samma i alla vyer, sparat per person.
+function readGroup() {
+  try { return Number(localStorage.getItem(`group:${userId}`)) || null; } catch { return null; }
+}
+function keepGroup(id) {
+  savedGroup = id;
+  try { localStorage.setItem(`group:${userId}`, id); } catch { /* gäller tills appen stängs */ }
+}
+function selectGroup(id) {
+  keepGroup(id);
+  groupSeq++;
+  setGroup(groups.find(g => g.id === id));
+}
+function fillSelect(select) {
+  const list = ordered(groups), key = JSON.stringify(list.map(g => [g.id, g.name]));
+  // Byggs bara om när grupperna ändrats, så att en öppen lista inte stängs.
+  if (select.dataset.key !== key) {
+    select.replaceChildren(...list.map(g => el('option', { value: g.id, textContent: g.name })));
+    select.dataset.key = key;
+  }
+  select.value = group.id;
+  select.hidden = !shared().length;
+  return select;
+}
+function groupSelect() {
+  const select = el('select', { className: 'group-pick', ariaLabel: 'Grupp', onchange: () => {
+    selectGroup(Number(select.value));
+    $('list').querySelector('select')?.focus();
+  } });
+  return fillSelect(select);
+}
+function drawGroupBits() {
+  fillSelect($('group-pick'));
+  const inList = $('list').querySelector('select');
+  if (inList) fillSelect(inList);
+  const invited = everyGroup.filter(g => g.invited && !g.joined);
+  $('invite').hidden = !invited.length;
+  $('invite-text').textContent = invited.length ? `Du är inbjuden till ${listFormat.format(invited.map(g => g.name))}` : '';
+}
+
+const readGroups = () => Promise.all([api.groups(), api.groupMembers(), api.allGroups()]);
+function applyGroups([list, members, all]) {
+  groups = list;
+  everyGroup = all;
+  crew = new Map();
+  for (const m of members) crew.set(m.group_id, [...crew.get(m.group_id) ?? [], m.user_id]);
+}
+// De andra i en grupp, vid namn.
+const othersIn = id => (crew.get(id) ?? []).filter(x => x !== userId).map(x => names.get(x) || 'någon utan namn')
+  .sort((a, b) => a.localeCompare(b, 'sv'));
 // Kortet byts aldrig ut mitt under ett drag eller medan något sparas. Svaren rörs inte.
 function redrawFilter() {
   clearTimeout(redrawTimer);
@@ -500,8 +569,12 @@ async function syncGroup() {
   if ($('app').hidden) return;
   const seq = groupSeq;
   try {
-    const next = pickGroup(await api.groups());
-    if (seq === groupSeq) setGroup(next);
+    const data = await readGroups();
+    if (seq !== groupSeq) return;
+    applyGroups(data);
+    setGroup(choose(groups, savedGroup));
+    drawGroupBits();
+    if (view === 'more') drawMore();
   } catch { /* behåll filtret som visas */ }
 }
 
@@ -537,8 +610,28 @@ function drawChanged() {
   $('filter-changed').textContent = !at ? '' : `Ändrat${who ? ` av ${who}` : ''} `
     + `${at.toLocaleDateString('sv-SE', { day: 'numeric', month: 'long' })} ${at.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}`;
 }
+// editing: gruppen panelen öppnades för. needed: hur många som ska gilla, openedNeeded som det var.
+let editing = null, needed = 2, openedNeeded = 2;
+function drawNeeded() {
+  const most = crew.get(editing)?.length ?? 0;
+  $('needed').textContent = needed;
+  $('needed-less').disabled = needed <= 2;
+  $('needed-more').disabled = needed >= most;
+}
+function stepNeeded(by) {
+  needed += by;
+  drawNeeded();
+  // En avstängd knapp tappar fokus.
+  if (document.activeElement === document.body || document.activeElement?.disabled) $(by < 0 ? 'needed-more' : 'needed-less').focus();
+}
 function openFilter() {
-  $('filter-who').textContent = group.owner === null ? `Gäller för dig och ${partner || 'din partner'}.` : 'Gäller bara dig.';
+  editing = group.id;
+  const others = othersIn(group.id);
+  $('filter-who').textContent = group.owner !== null ? 'Gäller bara dig.'
+    : others.length ? `Gäller ${group.name}: ${listFormat.format(['du', ...others])}.` : `Gäller ${group.name}: bara du än så länge.`;
+  needed = openedNeeded = group.needed;
+  $('filter-needed').hidden = group.owner !== null || others.length < 2;
+  drawNeeded();
   $('filter-from').value = group.price_min;
   $('filter-to').value = group.price_max ?? '';
   for (const b of sizeButtons) b.setAttribute('aria-pressed', group.sizes.includes(b.dataset.size));
@@ -557,14 +650,17 @@ async function saveFilter(e) {
     (result.field === 'sizes' ? sizeButtons[0] : $(`filter-${result.field}`)).focus();
     return;
   }
-  // Inget ändrat i panelen: spara inte, så att den andras ändring inte skrivs över.
-  if (JSON.stringify(result.value) === opened) return $('filter').close();
+  // Bara det som ändrats i panelen skickas, så att den andras ändring inte skrivs över.
+  const value = { ...(JSON.stringify(result.value) !== opened && result.value), ...(needed !== openedNeeded && { needed }) };
+  if (!Object.keys(value).length) return $('filter').close();
   $('filter-save').disabled = true;
   try {
-    const next = await saved(api.setFilter(group.id, result.value));
+    const next = await saved(api.setFilter(editing, value));
     groupSeq++;
-    setGroup(next);
+    groups = groups.map(g => g.id === next.id ? next : g);
+    if (group.id === next.id) setGroup(next);
     $('filter').close();
+    if ('needed' in value) api.groupMatches().then(m => { rows = m; counts(); if (view in CHOICES) drawList(); }).catch(() => {});
   } catch {
     toast('Kunde inte spara filtret. Kolla nätet och försök igen.');
   }
@@ -623,6 +719,127 @@ function clearChoice() {
 }
 
 const listFormat = new Intl.ListFormat('sv');
+
+// Grupper: lista i inställningarna, och dialogerna för att skapa, gå med och lämna.
+function drawGroupList() {
+  const list = shared();
+  $('groups-none').hidden = !!list.length;
+  $('group-list').replaceChildren(...list.map(g => {
+    const others = othersIn(g.id);
+    const leave = button('Lämna', () => askLeave(g, leave));
+    leave.setAttribute('aria-label', `Lämna ${g.name}`);
+    return el('li', {}, el('div', {}, el('b', { textContent: g.name }),
+      el('p', { className: 'by', textContent: others.length ? listFormat.format(['Du', ...others]) : 'Bara du' })), leave);
+  }));
+}
+// Efter skapa, gå med och lämna: hämta om, och rita det som syns.
+async function regroup() {
+  groupSeq++;
+  try {
+    const [data, m] = await Promise.all([readGroups(), api.groupMatches()]);
+    applyGroups(data);
+    rows = m;
+    group = choose(groups, savedGroup);
+    redrawFilter();
+    drawGroupBits();
+    counts();
+    // Knappen som hade fokus kan ha ritats bort.
+    if (document.activeElement === document.body) home().focus();
+  } catch { toast('Kunde inte hämta grupperna. Kolla nätet och försök igen.'); }
+}
+// Stänger dialogen först när det gått bra. Vid fel ligger den kvar.
+async function attempt(b, dialog, work, failed) {
+  b.disabled = true;
+  try {
+    await saved(work());
+    dialog.close();
+    return true;
+  } catch {
+    toast(failed);
+    return false;
+  } finally { b.disabled = false; }
+}
+// Fokus tillbaka till det som öppnade dialogen, eller till Skapa grupp om det inte finns kvar.
+const openers = new Map();
+function openDialog(id, opener) {
+  openers.set(id, opener);
+  $(id).showModal();
+}
+const home = () => view === 'more' ? $('group-new') : $('account');
+function closedDialog(id) {
+  // Gå med kan ligga kvar öppen under frågan, och då ska toasten dit.
+  (document.querySelector('dialog[open]') ?? document.body).append($('toast'));
+  const opener = openers.get(id);
+  (opener?.isConnected && opener.checkVisibility() ? opener : home()).focus();
+}
+let sureYes;
+function sure(title, text, yes, opener, work) {
+  $('sure-title').textContent = title;
+  $('sure-text').textContent = text;
+  $('sure-yes').textContent = yes;
+  sureYes = work;
+  openDialog('sure', opener);
+}
+function askLeave(g, opener) {
+  const last = (crew.get(g.id)?.length ?? 0) <= 1;
+  sure(`Lämna ${g.name}?`, last ? 'Gruppen försvinner, eftersom du är sist kvar.' : 'Era matchningar i gruppen försvinner. Dina svar ligger kvar.', 'Lämna', opener,
+    async () => {
+      if (await attempt($('sure-yes'), $('sure'), () => api.leaveGroup(g.id), 'Det gick inte att lämna gruppen. Försök igen.')) await regroup();
+    });
+}
+function askJoin(g, opener) {
+  sure(`Gå med i ${g.name}?`, 'Det du redan har gillat kan bli matchningar i gruppen.', 'Gå med', opener, async () => {
+    if (!await attempt($('sure-yes'), $('sure'), () => api.joinGroup(g.id), 'Det gick inte att gå med i gruppen. Försök igen.')) return;
+    $('join').close();
+    keepGroup(g.id);
+    await regroup();
+  });
+}
+async function openJoin(opener) {
+  try { applyGroups(await readGroups()); } catch { /* visa det vi har */ }
+  // Inbjudningar överst.
+  const list = everyGroup.filter(g => !g.joined).sort((a, b) => b.invited - a.invited || a.name.localeCompare(b.name, 'sv'));
+  $('join-none').hidden = !!list.length;
+  $('join-list').replaceChildren(...list.map(g => {
+    const b = el('button', { type: 'button', onclick: () => askJoin(g, b) }, el('b', { textContent: g.name }),
+      g.invited ? el('span', { textContent: 'Du är inbjuden' }) : null);
+    return b;
+  }));
+  if (!$('join').open) openDialog('join', opener);
+}
+function nameError(text) {
+  $('create-error').textContent = text;
+  $('create-name').setAttribute('aria-invalid', !!text);
+}
+function openCreate() {
+  $('create-name').value = '';
+  nameError('');
+  const others = [...names].filter(([id]) => id !== userId).sort((a, b) => a[1].localeCompare(b[1], 'sv'));
+  $('create-nobody').hidden = !!others.length;
+  $('create-invite').replaceChildren(...others.map(([id, name]) => {
+    const b = button(name, () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'));
+    b.setAttribute('aria-pressed', 'false');
+    b.dataset.user = id;
+    return b;
+  }));
+  openDialog('create', $('group-new'));
+}
+async function createGroup(e) {
+  e.preventDefault();
+  if ($('create-save').disabled) return;
+  const name = $('create-name').value.trim();
+  if (!name || [...name].length > 40) {
+    nameError('Skriv ett namn med 1 till 40 tecken.');
+    $('create-name').focus();
+    return;
+  }
+  const invite = [...$('create-invite').querySelectorAll('[aria-pressed="true"]')].map(b => b.dataset.user);
+  let id;
+  if (!await attempt($('create-save'), $('create'), async () => { id = await api.createGroup(name, invite); }, 'Det gick inte att skapa gruppen. Försök igen.')) return;
+  keepGroup(id);
+  await regroup();
+}
+
 function traitRow(t) {
   const sure = t.confidence >= 0.5;
   const level = t.confidence >= 0.75 ? 'tydligt' : sure ? 'ganska tydligt' : 'vet inte än';
@@ -672,7 +889,8 @@ const subscription = async () => canPush ? (await navigator.serviceWorker.getReg
 
 async function drawMore() {
   const days = lastRun ? (Date.now() - new Date(lastRun.ran_at)) / 864e5 : 0;
-  $('more-filter-text').textContent = `${describe(group)}.`;
+  $('more-filter-text').textContent = shared().length ? `${group.name}: ${describe(group)}.` : `${describe(group)}.`;
+  drawGroupList();
   // Kollens antal räknas inte efter filtret, så de visas inte.
   $('run').textContent = !lastRun ? 'Ingen koll har körts än.'
     : `${new Date(lastRun.ran_at).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}: ` +
@@ -765,7 +983,7 @@ function show(v) {
   else if (v !== 'swipe') {
     drawList();
     // Bara matchningarna ritas om: under Gillade ska ändrade rutor ligga kvar.
-    api.matches().then(m => { matches = new Set(m); counts(); if (view === v && v === 'matches') drawList(); }).catch(() => {});
+    api.groupMatches().then(m => { rows = m; counts(); if (view === v && v === 'matches') drawList(); }).catch(() => {});
   }
 }
 
@@ -778,25 +996,27 @@ function openView(v) {
 let loadedAt = 0;
 async function load() {
   const seq = groupSeq;
-  const [user, members, a, s, m, r, g] = await Promise.all([api.user(), api.members(), api.artworks(), api.swipes(), api.matches(), api.lastRun(), api.groups()]);
+  const [user, members, a, s, m, r, g] = await Promise.all([api.user(), api.members(), api.artworks(), api.swipes(), api.groupMatches(), api.lastRun(), readGroups()]);
   if (!members.length) throw Object.assign(new Error('ej medlem'), { notMember: true });
   myName = members.find(x => x.user_id === user?.id)?.name ?? '';
-  // Servern visar bara det egna paret, så de andra raderna är partnern.
-  partner = listFormat.format(members.filter(x => x.user_id !== user?.id).map(x => x.name || 'din partner'));
-  names = new Map(members.map(x => [x.user_id, x.name || 'din partner']));
+  names = new Map(members.map(x => [x.user_id, x.name || 'någon utan namn']));
   drawAccount(user);
   if (userId !== user?.id) {
     userId = user?.id;
     round = readRounds();
     chosen = readChosen();
+    savedGroup = readGroup();
   }
-  if (!group || seq === groupSeq) group = pickGroup(g);
+  if (!group || seq === groupSeq) {
+    applyGroups(g);
+    group = choose(groups, savedGroup);
+  }
   const current = queue[0]?.id;
   arts = new Map(a.map(x => [x.id, x]));
   swipes = new Map(s.map(x => [x.artwork_id, x.liked]));
   reasons = new Map(s.map(x => [x.artwork_id, x.reasons ?? []]));
   if (askId !== null && !swipes.get(askId)) closeAsk();
-  matches = new Set(m);
+  rows = m;
   lastRun = r;
   loadedAt = Date.now();
   // Appen börjar alltid inom filtret, även när allt där är sett. Då syns vägen till filtret och till träningen.
@@ -809,7 +1029,6 @@ function drawAccount(user) {
   $('me').textContent = name || 'Konto';
   $('account').setAttribute('aria-label', name ? `Inställningar, inloggad som ${name}` : 'Inställningar');
   $('me-name').textContent = name ? `Inloggad som ${name}.` : 'Inloggad.';
-  $('me-partner').textContent = partner ? `Ihopkopplad med ${partner}.` : 'Inte ihopkopplad med någon än.';
 }
 async function start() {
   $('login').hidden = true;
@@ -848,6 +1067,19 @@ $('yes').onclick = () => decide(true);
 $('no').onclick = () => decide(false);
 $('undo').onclick = undo;
 $('filter-row').onclick = $('more-filter').onclick = openFilter;
+$('group-pick').onchange = () => selectGroup(Number($('group-pick').value));
+$('needed-less').onclick = () => stepNeeded(-1);
+$('needed-more').onclick = () => stepNeeded(1);
+$('group-new').onclick = openCreate;
+$('group-join').onclick = () => openJoin($('group-join'));
+$('invite-show').onclick = () => openJoin($('invite-show'));
+$('create-form').onsubmit = createGroup;
+$('create-name').oninput = () => nameError('');
+$('create-cancel').onclick = () => $('create').close();
+$('join-close').onclick = () => $('join').close();
+$('sure-cancel').onclick = () => $('sure').close();
+$('sure-yes').onclick = () => sureYes();
+for (const id of ['create', 'join', 'sure']) $(id).onclose = () => closedDialog(id);
 $('filter-sizes').append(...sizeButtons);
 $('filter-form').oninput = edited;
 $('filter-form').onsubmit = saveFilter;
@@ -904,7 +1136,7 @@ $('login').onsubmit = async e => {
   b.disabled = false;
 };
 addEventListener('keydown', e => {
-  if (view !== 'swipe' || $('app').hidden || document.querySelector('dialog[open]') || e.target.closest('input') || e.repeat) return;
+  if (view !== 'swipe' || $('app').hidden || document.querySelector('dialog[open]') || e.target.closest('input, select') || e.repeat) return;
   if (e.key === 'Escape') $('stack').querySelector('.top.open')?.close();
   if (e.key === 'ArrowRight') decide(true);
   if (e.key === 'ArrowLeft') decide(false);
