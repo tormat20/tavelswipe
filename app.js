@@ -1,9 +1,9 @@
-import { api } from './api.js?v=599133a9';
-import { train, rank, trainingOrder } from './taste.js?v=599133a9';
-import { tasteMap, summary, REASONS } from './map.js?v=599133a9';
-import * as rounds from './rounds.js?v=599133a9';
-import { isControl } from './control.js?v=599133a9';
-import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=599133a9';
+import { api } from './api.js?v=c4e8e1a8';
+import { train, rank, trainingOrder } from './taste.js?v=c4e8e1a8';
+import { tasteMap, summary, REASONS } from './map.js?v=c4e8e1a8';
+import * as rounds from './rounds.js?v=c4e8e1a8';
+import { isControl } from './control.js?v=c4e8e1a8';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=c4e8e1a8';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -465,6 +465,7 @@ function redrawFilter() {
   rerank(keep && !swipes.has(keep.id) && modeOf(keep) === mode ? keep : undefined);
   drawStack();
   if (view in CHOICES) drawList();
+  if (view === 'more') drawMore();
 }
 // Läser bara om grupperna, så att en ändring av den andra syns.
 async function syncGroup() {
@@ -592,6 +593,7 @@ const subscription = async () => canPush ? (await navigator.serviceWorker.getReg
 
 async function drawMore() {
   const days = lastRun ? (Date.now() - new Date(lastRun.ran_at)) / 864e5 : 0;
+  $('more-filter-text').textContent = `${describe(group)}.`;
   // Kollens antal räknas inte efter filtret, så de visas inte.
   $('run').textContent = !lastRun ? 'Ingen koll har körts än.'
     : `${new Date(lastRun.ran_at).toLocaleString('sv-SE', { dateStyle: 'medium', timeStyle: 'short' })}: ` +
@@ -717,9 +719,8 @@ async function load() {
   matches = new Set(m);
   lastRun = r;
   loadedAt = Date.now();
-  // Läget väljs bara vid start. Nya köpbara under träning ändrar bara talet.
-  // Ryms inget alls ska det synas, med vägen till filtret.
-  mode ??= unseen(true).length || !anyFits() ? 'buy' : 'train';
+  // Appen börjar alltid inom filtret, även när allt där är sett. Då syns vägen till filtret och till träningen.
+  mode ??= 'buy';
   const keep = arts.get(current);
   rerank(keep && !swipes.has(current) && modeOf(keep) === mode ? keep : undefined);
 }
@@ -766,7 +767,7 @@ $('mode-train').onclick = () => setMode('train');
 $('yes').onclick = () => decide(true);
 $('no').onclick = () => decide(false);
 $('undo').onclick = undo;
-$('filter-row').onclick = openFilter;
+$('filter-row').onclick = $('more-filter').onclick = openFilter;
 $('filter-sizes').append(...sizeButtons);
 $('filter-form').oninput = edited;
 $('filter-form').onsubmit = saveFilter;
@@ -774,7 +775,7 @@ $('filter-cancel').onclick = () => $('filter').close();
 $('filter').onclose = () => {
   document.body.append($('toast'));
   // Raden kan ha ritats om, så den letas upp på nytt.
-  (view === 'swipe' ? $('filter-row') : $('list').querySelector('.filter-row'))?.focus();
+  (view === 'swipe' ? $('filter-row') : view === 'more' ? $('more-filter') : $('list').querySelector('.filter-row'))?.focus();
 };
 $('push').onclick = () => togglePush();
 $('nudge-on').onclick = () => togglePush(false);
