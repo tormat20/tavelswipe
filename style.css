@@ -89,11 +89,12 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
 #drawer button { display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; background: none; border-radius: 12px; color: var(--soft); font-size: 15px; text-align: left; }
 #drawer button[aria-current] { color: var(--ink); font-weight: 650; background: rgb(22 50 79 / .14); }
 #drawer button[aria-current] svg { stroke-width: 2.5; }
+#drawer:focus { outline: none; }
 #drawer svg { flex: none; width: 22px; height: 22px; }
 #drawer .prick { margin-left: auto; }
 /* Utan pan-y på ytorna och allt i dem tar webbläsaren över draget som flyttar lådan. */
 @media (max-width: 699.98px) {
-  #list, #list *, #taste, #taste *, #more, #more *, #drawer, #drawer *, #shade { touch-action: pan-y; }
+  #swipe, #swipe *, #list, #list *, #taste, #taste *, #more, #more *, #drawer, #drawer *, #shade { touch-action: pan-y; }
 }
 
 /* --cover är kortets nedersta del: strecket, knapparna och menyn. --top är luften ovanför kortet. */

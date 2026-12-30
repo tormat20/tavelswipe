@@ -1,12 +1,12 @@
-import { api } from './api.js?v=9d308ec5';
-import { train, rank, trainingOrder } from './taste.js?v=9d308ec5';
-import { tasteMap, summary, motifs } from './map.js?v=9d308ec5';
-import * as rounds from './rounds.js?v=9d308ec5';
-import { isControl } from './control.js?v=9d308ec5';
-import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=9d308ec5';
-import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=9d308ec5';
-import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=9d308ec5';
-import { position, settle } from './drawer.js?v=9d308ec5';
+import { api } from './api.js?v=f9932f4b';
+import { train, rank, trainingOrder } from './taste.js?v=f9932f4b';
+import { tasteMap, summary, motifs } from './map.js?v=f9932f4b';
+import * as rounds from './rounds.js?v=f9932f4b';
+import { isControl } from './control.js?v=f9932f4b';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=f9932f4b';
+import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=f9932f4b';
+import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=f9932f4b';
+import { position, settle, canPull } from './drawer.js?v=f9932f4b';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -167,7 +167,7 @@ function drag(c, tap) {
   };
   c.addEventListener('pointerdown', e => {
     moved = false;
-    if (busy || e.button || e.target.closest('.sheet')) return;
+    if (busy || e.button || pullFrom(e) || e.target.closest('.sheet')) return;
     start = { x: e.clientX, y: e.clientY, t: e.timeStamp };
     dx = 0;
   });
@@ -331,14 +331,32 @@ const viewed = (v = view) => listGroup(v, group, groups);
 // Under Alla används inte den valda gruppen. Utan delade grupper finns bara ett filter, och då gäller det som förut.
 const byGroup = () => view === 'history' || tab[view] === 'in' || !shared().length;
 
+// Rutornas bilder sparas och flyttas in i den nya rutan, för annars blinkar de i Safari när listan byggs om.
+const tileImages = new Map();
+function tileImage(a) {
+  const key = `${a.id} ${imageUrl(a, 400)}`;
+  let img = tileImages.get(key);
+  // complete utan bredd: bilden misslyckades, så den får försöka igen.
+  if (!img || (img.complete && !img.naturalWidth)) {
+    img = picture(a, 400, 'lazy');
+    img.decoding = 'sync';
+    // Gick bilden inte att ladda byggs listan om nästa gång, så att den får försöka igen.
+    img.addEventListener('error', () => { drawn = null; });
+    tileImages.set(key, img);
+  }
+  return img;
+}
+// Under Filter ryms allt, så där märks bara det som inte går att köpa.
+const offText = a => (byGroup() ? whyNot(viewed(), a) : null) ?? unavailable(a);
+const matchedWith = a => view === 'matches' && tab.matches === 'all' ? withWhom(rows, a.id, names, userId) : [];
+// Allt som syns i en ruta. Visar tile något nytt ska det stå här också, annars ritas det inte om.
+const shows = a => [a.id, a.title, a.artist, a.price, size(a), a.url, imageUrl(a, 400), offText(a), swipes.get(a.id), matchedWith(a)];
 function tile(a) {
   // Ett verk utan svar har inget att ändra.
   const seen = swipes.has(a.id);
   const answer = view === 'history' && seen ? el('span', { className: 'answer' }) : null;
-  // Under Filter ryms allt, så där märks bara det som inte går att köpa.
-  const off = (byGroup() ? whyNot(viewed(), a) : null) ?? unavailable(a);
-  const others = view === 'matches' && tab.matches === 'all' ? withWhom(rows, a.id, names, userId) : [];
-  const pic = link(a, picture(a, 400, 'lazy'), off ? el('span', { className: 'off', textContent: off }) : null, answer);
+  const off = offText(a), others = matchedWith(a);
+  const pic = link(a, tileImage(a), off ? el('span', { className: 'off', textContent: off }) : null, answer);
   pic.className = 'pic';
   const change = el('button', { type: 'button' });
   const label = () => {
@@ -414,15 +432,29 @@ function keepFocus(root, redraw) {
   redraw();
   if (held) root.querySelector(`[data-${held[0]}="${held[1]}"]`)?.focus({ preventScroll: true });
 }
+// Nyckeln för det som ligger i #list. Är den densamma rörs inte listan.
+let drawn = null;
 function fillList() {
   const v = view, key = tab[v];
   if (v === 'matches' && !shared().length) {
+    if (drawn === 'ingen grupp') return;
+    drawn = 'ingen grupp';
     $('list').replaceChildren(emptyState('Ingen grupp än', 'Skapa en grupp eller gå med i en, så hamnar tavlor ni gillar här.',
       button('Visa grupper', () => openView('more'), 'main')));
     return;
   }
   const g = viewed(), list = listed(v, key);
   if (v !== 'history' && byGroup()) list.sort((a, b) => fits(g, b) - fits(g, a));
+  const seen = [...swipes.keys()].filter(id => arts.has(id)).length;
+  const intro = v === 'history' ? `Du har sett ${number(seen)} av ${number(arts.size)} verk.` : null;
+  const empty = list.length ? null
+    : v === 'history' ? EMPTY[v][key]
+    : v === 'matches' && key === 'in' && rows.length && !matchesIn(rows, g.id).size
+      ? [`Inga matchningar i ${g.name} än`, 'Matchningar i andra grupper finns under Alla.']
+    : key === 'in' && listed(v, 'all').length ? OUTSIDE[v]
+    : EMPTY[v];
+  const next = JSON.stringify([v, key, filterKey(g), g.name, shared().length > 0, intro, empty, list.map(shows)]);
+  if (next === drawn) return countFilters();
 
   const choiceButton = ([k, text]) => {
     const b = el('button', { type: 'button', onclick: () => {
@@ -446,8 +478,7 @@ function fillList() {
     // Listan under pilen ligger utanför växeln, så att den inte ärver dess knappstil.
     top = el('div', { className: 'chooser' }, choice);
   }
-  const seen = [...swipes.keys()].filter(id => arts.has(id)).length;
-  const lead = v === 'history' ? el('p', { className: 'lead', textContent: `Du har sett ${number(seen)} av ${number(arts.size)} verk.` }) : null;
+  const lead = intro && el('p', { className: 'lead', textContent: intro });
   const grid = el('div', { className: 'grid' });
   let shown = 0;
   const more = el('button', { type: 'button', className: 'fler', textContent: 'Visa fler', onclick: () => add() });
@@ -456,12 +487,9 @@ function fillList() {
     more.hidden = shown >= list.length;
   };
   add();
-  const nothing = () => v === 'history' ? emptyState(...EMPTY[v][key])
-    : v === 'matches' && key === 'in' && rows.length && !matchesIn(rows, g.id).size
-      ? emptyState(`Inga matchningar i ${g.name} än`, 'Matchningar i andra grupper finns under Alla.')
-    : key === 'in' && listed(v, 'all').length ? emptyState(...OUTSIDE[v], changeButton('main'))
-    : emptyState(...EMPTY[v]);
+  const nothing = () => emptyState(...empty, ...(empty === OUTSIDE[v] ? [changeButton('main')] : []));
   $('list').replaceChildren(...[lead, top, ...(list.length ? [grid, more] : [nothing()])].filter(Boolean));
+  drawn = next;
   countFilters();
 }
 // Rader med bock på den valda: i "Vilket filter?" och under pilen.
@@ -1010,7 +1038,6 @@ function show(v) {
   if (v !== view) menuOpen = false;
   view = v;
   const own = PROFILE.includes(v);
-  if (own) profilePage = v;
   document.querySelectorAll('[data-view]').forEach(b => markCurrent(b, b.dataset.view === v));
   markCurrent($('profile'), own);
   $('menu-open').hidden = !own;
@@ -1035,9 +1062,9 @@ function openView(v) {
   syncGroup();
 }
 
-// Profil: sidorna om en själv. På telefon nås de i en låda från vänster, på dator ligger den alltid framme.
+// Profil: sidorna om en själv. På telefon nås de i en låda från vänster över vilken vy som helst, på dator ligger den alltid framme.
 const PROFILE = ['liked', 'history', 'taste', 'more'];
-let profilePage = 'liked', drawerOpen = false, drawerOpener = null;
+let drawerOpen = false, drawerOpener = null;
 const wide = matchMedia('(min-width: 700px)');
 const markCurrent = (b, on) => on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
 function setDrawer(open) {
@@ -1047,12 +1074,13 @@ function setDrawer(open) {
   $('drawer').inert = !open && !wide.matches;
   $('menu-open').setAttribute('aria-expanded', open);
 }
-// opener saknas när lådan dras fram.
-function openDrawer(opener = $('menu-open')) {
+// opener saknas när lådan dras fram, och menyknappen finns bara på profilsidorna.
+function openDrawer(opener = $('menu-open').hidden ? $('profile') : $('menu-open')) {
   if (wide.matches) return;
   drawerOpener = opener;
   setDrawer(true);
-  $('drawer').querySelector('[aria-current]')?.focus({ preventScroll: true });
+  // I Swipea och Matcher är ingen rad markerad, och då får ingen rad se vald ut.
+  ($('drawer').querySelector('[aria-current]') ?? $('drawer')).focus({ preventScroll: true });
 }
 function closeDrawer(focus = drawerOpener) {
   if (!drawerOpen) return;
@@ -1060,8 +1088,10 @@ function closeDrawer(focus = drawerOpener) {
   focus.focus({ preventScroll: true });
 }
 
-// Vågrätt drag på en profilsida flyttar lådan med fingret. Ett lodrätt drag rullar sidan som vanligt.
-const SURFACES = '#list, #taste, #more, #drawer, #shade';
+// Vågrätt drag flyttar lådan med fingret. Ett lodrätt drag rullar sidan som vanligt.
+const SURFACES = '#swipe, #list, #taste, #more, #drawer, #shade';
+// Kortets drag frågar samma sak, så att ett drag aldrig både flyttar lådan och svarar.
+const pullFrom = e => !wide.matches && canPull(view, e.clientX, drawerOpen);
 let pull = null, pulled = false;
 function movePull(p) {
   $('drawer').style.transition = $('shade').style.transition = p === null ? '' : 'none';
@@ -1070,7 +1100,7 @@ function movePull(p) {
 }
 function startPull(e) {
   pulled = false;
-  if (wide.matches || !PROFILE.includes(view) || e.button || !e.isPrimary || document.querySelector('dialog[open]')
+  if (!pullFrom(e) || e.button || !e.isPrimary || document.querySelector('dialog[open]')
     || e.target.closest('input, select') || !e.target.closest(SURFACES)) return;
   pull = { x: e.clientX, y: e.clientY, t: e.timeStamp, dx: 0 };
 }
@@ -1169,10 +1199,7 @@ document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => {
   // Valet stänger lådan, och knappen som hade fokus följer med ut.
   closeDrawer($('menu-open'));
 }; });
-$('profile').onclick = () => {
-  if (!PROFILE.includes(view)) openView(profilePage);
-  openDrawer($('profile'));
-};
+$('profile').onclick = () => openDrawer($('profile'));
 $('menu-open').onclick = () => openDrawer($('menu-open'));
 $('shade').onclick = () => closeDrawer();
 wide.addEventListener('change', () => { pull = null; movePull(null); setDrawer(false); });
@@ -1283,7 +1310,7 @@ addEventListener('keydown', e => {
     $('list').querySelector('.arrow')?.focus();
     return;
   }
-  if (view !== 'swipe' || $('app').hidden || document.querySelector('dialog[open]') || e.target.closest('input, select') || e.repeat) return;
+  if (view !== 'swipe' || drawerOpen || $('app').hidden || document.querySelector('dialog[open]') || e.target.closest('input, select') || e.repeat) return;
   if (e.key === 'Escape') $('stack').querySelector('.top.open')?.close();
   if (e.key === 'ArrowRight') decide(true);
   if (e.key === 'ArrowLeft') decide(false);
