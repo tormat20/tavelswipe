@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=e3ea7611">
+<link rel="stylesheet" href="style.css?v=3315971c">
 </head>
 <body>
 <p id="loading">Hämtar tavlor …</p>
@@ -30,12 +30,41 @@
 </form>
 
 <div id="app" hidden>
+  <header id="top">
+    <h1 id="title" hidden></h1>
+    <div id="modes" class="seg" role="group" aria-label="Vad vill du swipea?">
+      <button type="button" id="mode-buy" aria-pressed="false">Inom filter</button>
+      <button type="button" id="mode-train" aria-pressed="false">Utanför filter</button>
+    </div>
+    <button type="button" id="account" data-view="more" aria-label="Inställningar">
+      <span id="me"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>
+    </button>
+  </header>
+
   <nav aria-label="Vyer">
-    <button data-view="swipe">Swipea <span id="n-swipe"></span></button>
-    <button data-view="liked">Gillade <span id="n-liked"></span></button>
-    <button data-view="matches">Matcher <span id="n-matches"></span></button>
-    <button data-view="taste">Smak</button>
-    <button data-view="more" aria-label="Inställningar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
+    <button type="button" data-view="swipe">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="12" height="17" rx="2"/><path d="M8 7L4.5 8l3 12 6-1.5"/></svg>
+      <span>Swipea</span>
+      <span class="badge" id="n-swipe"></span>
+    </button>
+    <button type="button" data-view="liked">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15 4 9.500A4.300 4.300 0 0112 7.500 4.300 4.300 0 0120 9.500C20 15 12 20 12 20z"/></svg>
+      <span>Gillade</span>
+    </button>
+    <button type="button" data-view="matches">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>
+      <span>Matcher</span>
+      <span class="badge" id="n-matches"></span>
+    </button>
+    <button type="button" data-view="history">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 108-8 8.500 8.500 0 00-6 2.700L4 9M4 4v5h5M12 8v4l3 2"/></svg>
+      <span>Historik</span>
+    </button>
+    <button type="button" data-view="taste">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18c2 0 2.500-1.500 1.500-2.500s-.5-3 1.500-3h3c2 0 3-1.500 3-3.500 0-5-4-9-9-9z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 8h.01"/></svg>
+      <span>Smak</span>
+    </button>
   </nav>
 
   <main id="swipe">
@@ -43,6 +72,11 @@
       <p>Få en notis när det finns nya tavlor</p>
       <button type="button" id="nudge-on" class="main">Slå på</button>
       <button type="button" id="nudge-off">Inte nu</button>
+    </div>
+    <div id="round" hidden>
+      <span id="round-hint"></span>
+      <span id="round-text"></span>
+      <div class="meter" aria-hidden="true"><i id="round-fill"></i></div>
     </div>
     <div id="stack"></div>
     <section id="ask" aria-labelledby="ask-title" hidden></section>
@@ -59,6 +93,12 @@
 
   <main id="more" hidden>
     <section>
+      <h2>Konto</h2>
+      <p id="me-name"></p>
+      <p id="me-partner"></p>
+      <button type="button" id="logout">Logga ut</button>
+    </section>
+    <section>
       <h2>Notiser</h2>
       <p id="push-text"></p>
       <button id="push" class="main"></button>
@@ -68,13 +108,12 @@
       <h2>Senaste kollen</h2>
       <p id="run"></p>
     </section>
-    <button id="logout">Logga ut</button>
     <p id="version" class="by" hidden></p>
   </main>
 </div>
 
 <div id="toast" role="status"></div>
-<script src="vendor/supabase.js?v=e3ea7611"></script>
-<script type="module" src="app.js?v=e3ea7611"></script>
+<script src="vendor/supabase.js?v=3315971c"></script>
+<script type="module" src="app.js?v=3315971c"></script>
 </body>
 </html>

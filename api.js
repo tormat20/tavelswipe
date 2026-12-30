@@ -46,14 +46,16 @@ function real() {
 // Bara för att prova sidan lokalt, utan konto: http://localhost:4173/?demo
 function fake() {
   const sw = new Map();
+  // ?demo&ensam visar en person som inte är ihopkopplad med någon.
+  const alone = new URLSearchParams(location.search).has('ensam');
   const fail = () => { if (window.failNext) { window.failNext = false; throw new Error('demo'); } };
   return {
-    user: async () => ({ id: 'jag' }), signOut: async () => {}, members: async () => [{ user_id: 'jag', name: 'Demo' }, { user_id: 'du', name: 'Partner' }],
+    user: async () => ({ id: 'jag' }), signOut: async () => {}, members: async () => [{ user_id: 'jag', name: 'Demo' }, { user_id: 'du', name: 'Partner' }].slice(0, alone ? 1 : 2),
     artworks: async () => (await fetch('demo.json')).json(),
     about: async id => (await (await fetch('demo.json')).json()).find(a => a.id === id)?.about,
     scores: async () => ({ day: '2026-12-29', likes: 42, passes: 61, profile: 0.66, encoder: 0.71, diff_low: -0.02, diff_high: 0.12 }),
     swipes: async () => [...sw].map(([artwork_id, s]) => ({ artwork_id, ...s })),
-    matches: async () => [...sw].filter(([id, s]) => s.liked && id % 2).map(([id]) => id),
+    matches: async () => [...sw].filter(([id, s]) => !alone && s.liked && id % 2).map(([id]) => id),
     lastRun: async () => ({ ran_at: new Date().toISOString(), ok: true, available: 117, added: 5 }),
     swipe: async (id, liked) => { fail(); sw.set(id, { liked, reasons: [] }); },
     change: async (id, liked) => { fail(); sw.set(id, { liked, reasons: [] }); },

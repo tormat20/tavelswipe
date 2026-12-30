@@ -1,6 +1,7 @@
-import { api } from './api.js?v=e3ea7611';
-import { train, rank, trainingOrder } from './taste.js?v=e3ea7611';
-import { tasteMap, summary, REASONS } from './map.js?v=e3ea7611';
+import { api } from './api.js?v=3315971c';
+import { train, rank, trainingOrder } from './taste.js?v=3315971c';
+import { tasteMap, summary, REASONS } from './map.js?v=3315971c';
+import * as rounds from './rounds.js?v=3315971c';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -19,8 +20,25 @@ function toast(text) {
   toastTimer = setTimeout(() => $('toast').classList.remove('on'), 3200);
 }
 
-let arts = new Map(), swipes = new Map(), matches = new Set(), queue = [], history = [], reasons = new Map(), askId = null, view = 'swipe', lastRun = null, busy = false, training = false;
-let myName = '', filter = 'all', saving = 0;
+let arts = new Map(), swipes = new Map(), matches = new Set(), queue = [], history = [], reasons = new Map(), askId = null, view = 'swipe', lastRun = null, busy = false;
+// mode: 'buy' (inom filtret) eller 'train' (utanför). Varje läge har sin egen runda.
+let mode = null, round = null, userId = null, partner = '', answeredIn = new Map();
+let myName = '', saving = 0;
+const filter = { liked: 'in', matches: 'in', history: 'all' };
+const modeOf = a => a.available ? 'buy' : 'train';
+function readRounds() {
+  let kept;
+  try { kept = JSON.parse(localStorage.getItem(`rounds:${userId}`)); } catch { /* trasigt värde: börja om */ }
+  const valid = r => Number.isInteger(r?.n) && Number.isInteger(r.yes) && r.yes >= 0 && r.n >= r.yes;
+  const one = r => valid(r) ? { n: r.n, yes: r.yes } : rounds.empty();
+  return { buy: one(kept?.buy), train: one(kept?.train) };
+}
+function setRound(m, r) {
+  round[m] = r;
+  try { localStorage.setItem(`rounds:${userId}`, JSON.stringify(round)); } catch { /* gäller tills appen stängs */ }
+}
+// Kön rymmer alla osedda i läget, så dess längd är hur många som är kvar.
+const hasCard = () => queue.length > 0 && !rounds.done(round[mode], queue.length);
 // Sidan får inte laddas om medan något sparas.
 async function saved(work) {
   saving++;
@@ -30,13 +48,12 @@ async function saved(work) {
 const samples = () => [...swipes].filter(([id]) => arts.has(id))
   .map(([id, liked]) => ({ art: arts.get(id), liked, reasons: reasons.get(id) ?? [] }));
 // keep: tavlan som redan syns bakom den översta ska inte bytas ut när ordningen räknas om.
-// Köpbara ligger alltid före träningstavlorna.
+// Kön innehåller bara det valda lägets verk.
 function rerank(keep) {
   const weights = train(samples());
-  const left = [...arts.values()].filter(a => !swipes.has(a.id) && a !== keep);
+  const left = unseen(mode === 'buy').filter(a => a !== keep);
   const n = swipes.size + (keep ? 1 : 0);
-  queue = rank(weights, left.filter(a => a.available), n);
-  if (training) queue.push(...trainingOrder(weights, left.filter(a => !a.available), n + queue.length));
+  queue = (mode === 'buy' ? rank : trainingOrder)(weights, left, n);
   if (keep) queue.unshift(keep);
 }
 const unseen = available => [...arts.values()].filter(a => !!a.available === available && !swipes.has(a.id));
@@ -118,32 +135,58 @@ function drag(c) {
   c.addEventListener('pointercancel', end);
 }
 
+function emptyState(title, text, ...buttons) {
+  return el('div', { className: 'empty' }, el('h2', { textContent: title }), text ? el('p', { textContent: text }) : null, ...buttons);
+}
+const button = (textContent, onclick, className = '') => el('button', { type: 'button', textContent, onclick, className });
 function drawStack() {
   const stack = $('stack');
   if (!queue.length) {
-    const n = training ? 0 : unseen(false).length;
-    stack.replaceChildren(el('div', { className: 'empty' }, el('h2', { textContent: 'Du har sett alla tavlor' }),
-      el('p', { textContent: 'Nya tavlor kollas en gång om dagen. Slå på notiser i inställningarna så får du veta.' }),
-      n ? el('button', { type: 'button', className: 'main', textContent: 'Träna smaken', onclick: () => {
-        training = true;
-        rerank();
-        drawStack();
-      } }) : null,
-      n ? el('p', { textContent: `${n} verk i alla storlekar och prislägen, både sålda och osålda. De går inte att köpa här, men lär appen vad du gillar.` }) : null));
-  } else stack.replaceChildren(...[queue[1] && card(queue[1], false), card(queue[0], true)].filter(Boolean));
-  for (const a of queue.slice(2, 4)) new Image().src = imageUrl(a, 1000);
-  $('yes').disabled = $('no').disabled = !queue.length;
+    stack.replaceChildren(mode === 'buy'
+      ? emptyState('Du har sett allt som går att köpa', 'Nya tavlor kollas en gång om dagen.',
+        unseen(false).length ? button('Träna smaken', () => setMode('train'), 'main') : null)
+      : emptyState('Du har svarat på alla'));
+  } else if (!hasCard()) {
+    const { n, yes } = round[mode];
+    stack.replaceChildren(emptyState('Rundan är klar', `${n} svar, ${yes} ja.`,
+      button('En runda till', () => { setRound(mode, rounds.empty()); drawStack(); }, 'main'),
+      button('Se din smak', () => show('taste'))));
+  } else {
+    stack.replaceChildren(...[queue[1] && card(queue[1], false), card(queue[0], true)].filter(Boolean));
+    for (const a of queue.slice(2, 4)) new Image().src = imageUrl(a, 1000);
+  }
+  $('yes').disabled = $('no').disabled = !hasCard();
   $('undo').disabled = !history.length;
+  drawRound();
   counts();
 }
+function drawRound() {
+  const left = queue.length, goal = rounds.goal(round[mode], left), n = Math.min(round[mode].n, goal);
+  $('round').hidden = !left;
+  $('round-hint').textContent = mode === 'buy' ? 'Osålda, stora, 4 000–10 000 kr.' : 'Träna smaken. Går inte att köpa inom ert filter.';
+  $('round-fill').style.width = `${goal ? n / goal * 100 : 0}%`;
+  $('round-text').textContent = `${n} av ${goal}`;
+}
+const number = v => v.toLocaleString('sv-SE');
 function counts() {
-  $('n-swipe').textContent = queue.filter(a => a.available).length || '';
-  $('n-liked').textContent = [...swipes].filter(([id, liked]) => liked && arts.has(id)).length || '';
-  $('n-matches').textContent = [...matches].filter(id => !arts.get(id)?.training).length || '';
+  const buy = unseen(true).length, train = unseen(false).length;
+  for (const [m, text, n] of [['buy', 'Inom filter', buy], ['train', 'Utanför filter', train]])
+    $(`mode-${m}`).replaceChildren(el('span', { textContent: text + ' ' }), el('span', { className: 'count', textContent: `(${number(n)})` }));
+  for (const m of ['buy', 'train']) $(`mode-${m}`).setAttribute('aria-pressed', m === mode);
+  $('n-swipe').textContent = buy || '';
+  $('n-matches').textContent = [...matches].filter(id => arts.has(id)).length || '';
+}
+function setMode(m) {
+  // Ett svar som håller på att sparas hör till det gamla lägets kö.
+  if (busy || m === mode) return;
+  closeAsk();
+  mode = m;
+  rerank();
+  drawStack();
 }
 
 async function decide(liked) {
-  if (busy || !queue.length) return;
+  if (busy || !hasCard()) return;
   busy = true;
   closeAsk();
   const a = queue[0], c = $('stack').querySelector('.top');
@@ -155,6 +198,8 @@ async function decide(liked) {
     swipes.set(a.id, liked);
     reasons.delete(a.id);
     history.push(a.id);
+    answeredIn.set(a.id, mode);
+    setRound(mode, rounds.answer(round[mode], liked));
     // Med många svar räcker det att räkna om ordningen vart femte.
     if (swipes.size <= 300 || swipes.size % 5 === 0) rerank(queue[1]);
     else queue.shift();
@@ -206,7 +251,8 @@ async function checkMatch(a) {
   try {
     matches = new Set(await api.matches());
     counts();
-    if (matches.has(a.id) && !a.training) toast(`Matchning! Ni gillar båda ${a.title}.`);
+    countFilters();
+    if (matches.has(a.id)) toast(`Matchning! Ni gillar båda ${a.title}.`);
   } catch { /* visas nästa gång matchningarna hämtas */ }
 }
 async function undo() {
@@ -214,20 +260,27 @@ async function undo() {
   busy = true;
   const id = history.at(-1);
   try {
+    const liked = swipes.get(id);
     await api.undo(id);
     history.pop();
+    const answered = answeredIn.get(id);
+    if (answered) setRound(answered, rounds.undo(round[answered], liked));
     swipes.delete(id);
     reasons.delete(id);
     matches.delete(id);
     closeAsk();
-    rerank(arts.get(id));
+    const back = arts.get(id);
+    if (back) mode = modeOf(back);
+    rerank(back);
   } catch { toast('Kunde inte ångra. Försök igen.'); }
   busy = false;
   drawStack();
 }
 
 function tile(a) {
-  const answer = view === 'liked' && filter === 'history' ? el('span', { className: 'answer' }) : null;
+  // Ett verk utan svar har inget att ändra.
+  const seen = swipes.has(a.id);
+  const answer = view === 'history' && seen ? el('span', { className: 'answer' }) : null;
   const pic = link(a, picture(a, 400, 'lazy'), a.available ? null : el('span', { className: 'off', textContent: why(a) }), answer);
   pic.className = 'pic';
   const change = el('button', { type: 'button' });
@@ -245,7 +298,7 @@ function tile(a) {
       swipes.set(a.id, liked); reasons.delete(a.id); matches.delete(a.id);
       if (askId === a.id) closeAsk();
       history = history.filter(x => x !== a.id);
-      rerank(queue[0]); drawStack(); label();
+      rerank(queue[0]); drawStack(); label(); countFilters();
       if (liked) checkMatch(a);
     } catch { toast('Kunde inte spara. Kolla nätet och försök igen.'); }
     change.disabled = false;
@@ -253,29 +306,76 @@ function tile(a) {
   label();
   return el('article', { className: 'tile' }, pic,
     el('div', {}, el('h3', { textContent: a.title }), el('p', { textContent: a.artist }), el('p', { textContent: `${kr(a.price)}, ${size(a)}` })),
-    change);
+    seen ? change : null);
 }
 
-const FILTERS = { all: 'Alla ja', available: 'Går att köpa', history: 'Historik' };
-const EMPTY = {
-  all: ['Inga gillade tavlor än', 'Swipea höger på en tavla så sparas den här.'],
-  available: ['Inget att köpa just nu', 'Här hamnar tavlor du gillat som går att köpa.'],
-  history: ['Ingen historik än', 'Här hamnar alla dina ja och nej, även från träningen.'],
-  matches: ['Inga matchningar än', 'Här hamnar tavlor som ni båda har swipeat höger på.'],
+// Samma gräns överallt: inom filtret är det som går att köpa (available), utanför är allt annat.
+const BY_FILTER = [['in', 'Inom filter'], ['out', 'Utanför filter'], ['all', 'Alla']];
+const CHOICES = {
+  liked: BY_FILTER,
+  matches: BY_FILTER,
+  history: [['all', 'Alla svar'], ['yes', 'Ja'], ['no', 'Nej'], ['unseen', 'Inte sedda']],
 };
+const LEAD = {
+  in: 'Osålda, stora och inom budgeten.',
+  out: 'Sålda, mindre format eller utanför budgeten.',
+  all: 'Allt du svarat ja på.',
+};
+const EMPTY = {
+  liked: {
+    in: ['Inget gillat inom filter', 'Här hamnar tavlor du gillat som går att köpa.'],
+    out: ['Inget gillat utanför filter', 'Här hamnar tavlor du gillat som inte går att köpa.'],
+    all: ['Inga gillade tavlor än', 'Swipea höger på en tavla så sparas den här.'],
+  },
+  matches: {
+    in: ['Inga matchningar inom filter', 'Här hamnar tavlor som går att köpa och som ni båda gillat.'],
+    out: ['Inga matchningar utanför filter', 'Här hamnar tavlor som inte går att köpa men som ni båda gillat.'],
+    all: ['Inga matchningar än', 'Här hamnar tavlor som ni båda har swipeat höger på.'],
+  },
+  history: {
+    all: ['Ingen historik än', 'Här hamnar alla dina ja och nej.'],
+    yes: ['Inga ja än', 'Här hamnar tavlor du svarat ja på.'],
+    no: ['Inga nej än', 'Här hamnar tavlor du svarat nej på.'],
+    unseen: ['Du har sett alla', 'Det finns inga verk kvar att svara på.'],
+  },
+};
+const inside = (a, key) => key === 'all' || !!a.available === (key === 'in');
+// Nyast först: swipes ligger i den ordning svaren gavs. Inte sedda ligger i id-ordning.
+function listed(v, key) {
+  if (key === 'unseen') return [...arts.values()].filter(a => !swipes.has(a.id)).sort((a, b) => a.id - b.id);
+  const answers = [...swipes].reverse().filter(([id]) => arts.has(id));
+  const keep = v === 'history' ? ([, liked]) => key === 'all' || liked === (key === 'yes')
+    : ([id, liked]) => liked && (v !== 'matches' || matches.has(id)) && inside(arts.get(id), key);
+  return answers.filter(keep).map(([id]) => arts.get(id));
+}
+// Antalen kan ändras medan rutorna ligger kvar.
+function countFilters() {
+  for (const b of $('list').querySelectorAll('[data-filter]'))
+    b.querySelector('.count').textContent = number(listed(view, b.dataset.filter).length);
+}
 function drawList() {
-  const isMatch = view === 'matches', key = isMatch ? 'matches' : filter;
-  // Nyast först: swipes ligger i den ordning svaren gavs.
-  const list = [...swipes].reverse().filter(([id, liked]) => arts.has(id) && (liked || key === 'history'))
-    .map(([id]) => arts.get(id))
-    .filter(a => key === 'matches' ? !a.training && matches.has(a.id) : key !== 'available' || a.available);
-  if (key !== 'history') list.sort((a, b) => b.available - a.available);
+  const v = view, key = filter[v];
+  if (v === 'matches' && !partner) {
+    $('list').replaceChildren(emptyState('Inte ihopkopplad än', 'När du är ihopkopplad med någon hamnar tavlor ni båda gillar här.'));
+    return;
+  }
+  const list = listed(v, key);
+  if (v !== 'history') list.sort((a, b) => b.available - a.available);
 
-  const chips = isMatch ? null : el('div', { className: 'chips' }, ...Object.entries(FILTERS).map(([k, text]) => {
-    const b = el('button', { type: 'button', textContent: text, onclick: () => { filter = k; drawList(); } });
-    b.setAttribute('aria-pressed', k === filter);
-    return b;
-  }));
+  const choice = el('div', { className: 'seg filters', role: 'group', ariaLabel: 'Visa' },
+    ...CHOICES[v].map(([k, text]) => {
+      const b = el('button', { type: 'button', onclick: () => {
+        filter[v] = k;
+        drawList();
+        $('list').querySelector(`[data-filter="${k}"]`).focus();
+      } }, el('span', { textContent: text }), el('span', { className: 'count' }));
+      b.dataset.filter = k;
+      b.setAttribute('aria-pressed', k === key);
+      return b;
+    }));
+  const seen = [...swipes.keys()].filter(id => arts.has(id)).length;
+  const lead = el('p', { className: 'lead', textContent: v === 'matches' ? `Tavlor som både du och ${partner} gillat.`
+    : v === 'history' ? `Du har sett ${number(seen)} av ${number(arts.size)} verk.` : LEAD[key] });
   const grid = el('div', { className: 'grid' });
   let shown = 0;
   const more = el('button', { type: 'button', className: 'fler', textContent: 'Visa fler', onclick: () => add() });
@@ -284,9 +384,10 @@ function drawList() {
     more.hidden = shown >= list.length;
   };
   add();
-  const [title, text] = EMPTY[key];
-  $('list').replaceChildren(...[chips,
-    ...(list.length ? [grid, more] : [el('div', { className: 'empty' }, el('h2', { textContent: title }), el('p', { textContent: text }))])].filter(Boolean));
+  // I historiken står meningen överst, annars under valet den förklarar.
+  const head = v === 'history' ? [lead, choice] : [choice, lead];
+  $('list').replaceChildren(...head, ...(list.length ? [grid, more] : [emptyState(...EMPTY[v][key])]));
+  countFilters();
 }
 
 const listFormat = new Intl.ListFormat('sv');
@@ -414,11 +515,15 @@ async function checkVersion() {
   } catch { /* inget nät: prova nästa gång */ }
 }
 
+const TITLES = { liked: 'Gillade', matches: 'Matcher', history: 'Historik', taste: 'Smak', more: 'Inställningar' };
 function show(v) {
   view = v;
-  document.querySelectorAll('nav button').forEach(b => b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  document.querySelectorAll('[data-view]').forEach(b => b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $('modes').hidden = v !== 'swipe';
+  $('title').hidden = v === 'swipe';
+  $('title').textContent = TITLES[v] ?? '';
   $('swipe').hidden = v !== 'swipe';
-  $('list').hidden = v !== 'liked' && v !== 'matches';
+  $('list').hidden = !(v in CHOICES);
   $('taste').hidden = v !== 'taste';
   $('more').hidden = v !== 'more';
   if (v === 'more') drawMore();
@@ -435,6 +540,13 @@ async function load() {
   const [user, members, a, s, m, r] = await Promise.all([api.user(), api.members(), api.artworks(), api.swipes(), api.matches(), api.lastRun()]);
   if (!members.length) throw Object.assign(new Error('ej medlem'), { notMember: true });
   myName = members.find(x => x.user_id === user?.id)?.name ?? '';
+  // Servern visar bara det egna paret, så de andra raderna är partnern.
+  partner = listFormat.format(members.filter(x => x.user_id !== user?.id).map(x => x.name || 'din partner'));
+  drawAccount(user);
+  if (userId !== user?.id) {
+    userId = user?.id;
+    round = readRounds();
+  }
   const current = queue[0]?.id;
   arts = new Map(a.map(x => [x.id, x]));
   swipes = new Map(s.map(x => [x.artwork_id, x.liked]));
@@ -443,9 +555,17 @@ async function load() {
   matches = new Set(m);
   lastRun = r;
   loadedAt = Date.now();
+  // Läget väljs bara vid start. Nya köpbara under träning ändrar bara talet.
+  mode ??= unseen(true).length ? 'buy' : 'train';
   const keep = arts.get(current);
-  // Ett träningskort får vika för en ny köpbar tavla.
-  rerank(keep && !swipes.has(current) && (keep.available || (training && !unseen(true).length)) ? keep : undefined);
+  rerank(keep && !swipes.has(current) && modeOf(keep) === mode ? keep : undefined);
+}
+function drawAccount(user) {
+  const name = myName || user?.email || '';
+  $('me').textContent = name || 'Konto';
+  $('account').setAttribute('aria-label', name ? `Inställningar, inloggad som ${name}` : 'Inställningar');
+  $('me-name').textContent = name ? `Inloggad som ${name}.` : 'Inloggad.';
+  $('me-partner').textContent = partner ? `Ihopkopplad med ${partner}.` : 'Inte ihopkopplad med någon än.';
 }
 async function start() {
   $('login').hidden = true;
@@ -477,7 +597,9 @@ async function refresh() {
   try { await load(); drawStack(); show(view); } catch { /* behåll det som visas */ }
 }
 
-document.querySelectorAll('nav button').forEach(b => { b.onclick = () => show(b.dataset.view); });
+document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => show(b.dataset.view); });
+$('mode-buy').onclick = () => setMode('buy');
+$('mode-train').onclick = () => setMode('train');
 $('yes').onclick = () => decide(true);
 $('no').onclick = () => decide(false);
 $('undo').onclick = undo;
