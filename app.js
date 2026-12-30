@@ -1,11 +1,11 @@
-import { api } from './api.js?v=4ff694a7';
-import { train, rank, trainingOrder } from './taste.js?v=4ff694a7';
-import { tasteMap, summary, REASONS } from './map.js?v=4ff694a7';
-import * as rounds from './rounds.js?v=4ff694a7';
-import { isControl } from './control.js?v=4ff694a7';
-import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=4ff694a7';
-import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label } from './categories.js?v=4ff694a7';
-import { ordered, choose, matchesIn, withWhom } from './groups.js?v=4ff694a7';
+import { api } from './api.js?v=f683e894';
+import { train, rank, trainingOrder } from './taste.js?v=f683e894';
+import { tasteMap, summary, motifs, REASONS } from './map.js?v=f683e894';
+import * as rounds from './rounds.js?v=f683e894';
+import { isControl } from './control.js?v=f683e894';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=f683e894';
+import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label } from './categories.js?v=f683e894';
+import { ordered, choose, matchesIn, withWhom } from './groups.js?v=f683e894';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -856,6 +856,39 @@ function traitRow(t) {
   return el('li', { className: sure ? '' : 'unsure' },
     el('span', { className: 'sr', textContent: `${t.low} eller ${t.high}: ${where}, ${level}.` }), ...shown);
 }
+function motifRow(m) {
+  const fill = el('span', { className: 'fill' }), mark = el('span', { className: 'mark' });
+  fill.style.width = `${m.share * 100}%`;
+  mark.style.left = `${m.usual * 100}%`;
+  const count = `${m.likes} av ${m.seen}`, name = m.name[0].toUpperCase() + m.name.slice(1);
+  const shown = [
+    el('div', { className: 'ends' }, el('span', { textContent: name }), el('span', { textContent: count })),
+    el('div', { className: 'share' }, fill, mark),
+  ];
+  for (const e of shown) e.setAttribute('aria-hidden', 'true');
+  return el('li', {}, el('span', { className: 'sr',
+    textContent: `${name}: ${count} ja, ${m.lean > 0 ? 'oftare' : 'mer sällan'} än vanligt.` }), ...shown);
+}
+
+function motifSection() {
+  const seen = motifs(samples()).filter(m => m.seen >= 5);
+  if (!seen.length) return null;
+  const sure = seen.filter(m => m.confidence >= 0.5 && m.lean)
+    .sort((a, b) => Math.abs(b.lean) - Math.abs(a.lean) || b.confidence - a.confidence);
+  const rest = seen.filter(m => !sure.includes(m));
+  const names = list => listFormat.format(list.map(m => m.name));
+  const more = sure.filter(m => m.lean > 0), less = sure.filter(m => m.lean < 0);
+  const sentence = !sure.length ? 'Inget motiv sticker ut än.'
+    : !more.length ? `Du säger mer sällan ja till ${names(less)}.`
+    : `Du säger oftare ja till ${names(more)}${less.length ? `, och mer sällan till ${names(less)}` : ''}.`;
+  return el('section', { className: 'motifs' },
+    el('h2', { textContent: 'Motiv' }),
+    el('p', { textContent: sentence }),
+    sure.length ? el('p', { className: 'usual', textContent: `Strecket är ditt vanliga: ${Math.round(sure[0].usual * 100)} % ja.` }) : null,
+    sure.length ? el('ul', {}, ...sure.map(motifRow)) : null,
+    rest.length ? el('p', { className: 'unknown', textContent: `Ingen tydlig skillnad: ${names(rest)}.` }) : null);
+}
+
 function drawTaste() {
   const map = tasteMap(samples()), strong = summary(map);
   const yes = [...swipes.values()].filter(Boolean).length;
@@ -868,6 +901,7 @@ function drawTaste() {
       : `Vi vet inte än. Kartan växer mest av dina ja, så sikta på omkring 40. Hittills: ${yes} ja och ${swipes.size - yes} nej.` }),
     rows.length ? el('ul', {}, ...rows.map(traitRow)) : null,
     unknown.length ? el('p', { className: 'unknown', textContent: `För lite underlag än: ${unknown.map(t => `${t.low} eller ${t.high}`).join('; ')}.` }) : null,
+    motifSection(),
   ].filter(Boolean));
   api.scores().then(s => {
     // Vyn kan ha ritats om medan vi väntade.

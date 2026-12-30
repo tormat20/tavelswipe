@@ -1,5 +1,5 @@
 // Artist Arenas kategorier för Träna. Rena funktioner: chosen är { key: [värden] }, ett tomt val betyder alla.
-import { SIZES } from './filter.js?v=4ff694a7';
+import { SIZES } from './filter.js?v=f683e894';
 
 const TECHNIQUES = [['Acrylic', 'Akryl'], ['Oil', 'Olja'], ['Spray paint', 'Spray'], ['Ink', 'Bläck'], ['Pencil', 'Penna'],
   ['Watercolor', 'Akvarell'], ['Collage', 'Collage'], ['Charcoal', 'Kol'], ['Textile', 'Textil'], ['Paper', 'Papper'], ['Putty', 'Spackel'],

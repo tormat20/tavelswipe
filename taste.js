@@ -1,4 +1,4 @@
-import { isControl, controlOrder } from './control.js?v=4ff694a7';
+import { isControl, controlOrder } from './control.js?v=f683e894';
 
 // Smakprofil: en liten logistisk regression som tränas om på dina egna swipes.
 // Den börjar i ert gemensamma önskemål (abstrakt, akryl/olja) och ändrar bara ordningen.
@@ -8,7 +8,8 @@ export function features(a) {
   for (const g of a.genres ?? []) f['g:' + g] = 1;
   for (const s of a.styles ?? []) f['s:' + s] = 1;
   for (const t of ['Acrylic', 'Oil', 'Spray Paint', 'Ink', 'Textile', 'Collage', 'Charcoal', 'Photography', 'Digital Manipulation'])
-    if (a.technique?.includes(t)) f['t:' + t] = 1;
+    // Utan hänsyn till stora bokstäver, men bara i början av ett ord: "foil" är inte olja.
+    if (new RegExp('\\b' + t, 'i').test(a.technique ?? '')) f['t:' + t] = 1;
   if (a.artist) f['a:' + a.artist] = 1;
   (a.look ?? []).forEach((v, i) => { f['l:' + i] = i < 12 ? v * 2 : (v - 0.5) * 2; });
   if (a.width_cm && a.height_cm) {

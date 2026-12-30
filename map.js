@@ -24,6 +24,12 @@ const POINTS_AT = {
 };
 const ABSTRACT_STYLES = ['Abstract', 'Abstract Expressionism', 'Fluid Art', 'Minimalism'];
 const FIGURATIVE_STYLES = ['Figurative', 'Realism', 'Fine Art Photography', 'Impressionism'];
+// Material som känns när man tar på tavlan. Akryl säger inget.
+const ROUGH = ['Textile', 'Texture Paste', 'Plaster', 'Putty', 'Joint Compound', 'Clay', 'Stone', 'Wood', 'Resin'];
+const FIGURATIVE_SUBJECTS = ['Animals', 'People', 'Portraits', 'Landscape'];
+// Artist Arenas motiv och namnen i löpande text.
+const MOTIFS = { Landscape: 'landskap', Nature: 'natur', People: 'människor', Organic: 'organiska former',
+  Animals: 'djur', Floral: 'blommor', Portraits: 'porträtt', Food: 'mat', Cars: 'bilar' };
 // Plats i art.look för de drag som är ett enda tal.
 const LOOK_INDEX = { lightness: 12, contrast: 13, saturation: 14, density: 15 };
 
@@ -45,9 +51,15 @@ export function traits(art) {
       if (look[i] != null) out[id] = clamp(2 * look[i] - 1, -1, 1);
   }
   const genres = art.genres ?? [], styles = art.styles ?? [];
+  const subjects = art.subjects ?? [];
   const a = (genres.includes('abstract') ? 1 : 0) + styles.filter(s => ABSTRACT_STYLES.includes(s)).length;
-  const f = (genres.includes('photography') ? 1 : 0) + styles.filter(s => FIGURATIVE_STYLES.includes(s)).length;
+  const f = (genres.includes('photography') ? 1 : 0) + styles.filter(s => FIGURATIVE_STYLES.includes(s)).length
+    + (subjects.some(s => FIGURATIVE_SUBJECTS.includes(s)) ? 1 : 0);
   if (a + f > 0) out.abstraction = (a - f) / (a + f);
+  const materials = art.materials ?? [];
+  const rough = materials.some(m => ROUGH.includes(m));
+  const smooth = materials.includes('Paper') || genres.includes('photography');
+  if (rough !== smooth) out.texture = rough ? 1 : -1;
   return out;
 }
 
@@ -73,6 +85,18 @@ function confidenceOf(liked, passed, diff, sd) {
   return (n / (n + 5)) * clamp((z - 2) / 1.5, 0, 1);
 }
 
+// Hur ett värde skiljer mellan ja och nej. rows: [{ v, w, liked }]
+function compare(rows) {
+  const liked = rows.filter(r => r.liked), passed = rows.filter(r => !r.liked);
+  if (!liked.length || !passed.length) return { liked, passed, lean: null, confidence: 0 };
+  const centre = mean(rows);
+  let sd = Math.sqrt(rows.reduce((s, r) => s + r.w * (r.v - centre) ** 2, 0) / total(rows));
+  if (sd < EPS) sd = 0;
+  let diff = mean(liked) - mean(passed);
+  if (Math.abs(diff) < EPS) diff = 0;
+  return { liked, passed, lean: sd === 0 ? 0 : clamp(diff / sd, -1, 1), confidence: confidenceOf(liked, passed, diff, sd) };
+}
+
 export function tasteMap(samples) {
   const rows = samples.map(s => ({
     t: traits(s.art),
@@ -82,19 +106,21 @@ export function tasteMap(samples) {
   return TRAITS.map(({ id, low, high }) => {
     const known = rows.filter(r => r.t[id] !== undefined)
       .map(r => ({ v: r.t[id], w: r.boosted.has(id) ? 2 : 1, liked: r.liked }));
-    const liked = known.filter(r => r.liked), passed = known.filter(r => !r.liked);
-    const entry = { id, low, high, value: liked.length ? mean(liked) : null, lean: null, confidence: 0,
+    const { liked, passed, lean, confidence } = compare(known);
+    return { id, low, high, value: liked.length ? mean(liked) : null, lean, confidence,
       likes: liked.length, passes: passed.length };
-    if (!liked.length || !passed.length) return entry;
+  });
+}
 
-    const centre = mean(known);
-    let sd = Math.sqrt(known.reduce((s, r) => s + r.w * (r.v - centre) ** 2, 0) / total(known));
-    if (sd < EPS) sd = 0;
-    let diff = mean(liked) - mean(passed);
-    if (Math.abs(diff) < EPS) diff = 0;
-    entry.lean = sd === 0 ? 0 : clamp(diff / sd, -1, 1);
-    entry.confidence = confidenceOf(liked, passed, diff, sd);
-    return entry;
+// Ja och nej per motiv. Tavlor utan känt motiv säger inget åt något håll, och skälen påverkar inte.
+export function motifs(samples) {
+  const known = samples.filter(s => s.art.subjects?.some(id => Object.hasOwn(MOTIFS, id)));
+  const usual = known.length ? known.filter(s => s.liked).length / known.length : null;
+  return Object.entries(MOTIFS).map(([id, name]) => {
+    const rows = known.map(s => ({ v: s.art.subjects.includes(id) ? 1 : 0, w: 1, liked: Boolean(s.liked) }));
+    const seen = rows.filter(r => r.v).length, likes = rows.filter(r => r.v && r.liked).length;
+    const { lean, confidence } = compare(rows);
+    return { id, name, likes, seen, share: seen ? likes / seen : null, usual, lean, confidence: seen < 5 ? 0 : confidence };
   });
 }
 
