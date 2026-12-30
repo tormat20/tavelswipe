@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=f683e894">
+<link rel="stylesheet" href="style.css?v=9d308ec5">
 </head>
 <body>
 <p id="loading">Hämtar tavlor …</p>
@@ -31,77 +31,74 @@
 
 <div id="app" hidden>
   <header id="top">
-    <h1 id="title" hidden></h1>
-    <div id="modes" class="seg" role="group" aria-label="Swipea eller träna">
-      <button type="button" id="mode-buy" aria-pressed="false">Swipea</button>
-      <button type="button" id="mode-train" aria-pressed="false">Träna</button>
-    </div>
-    <button type="button" id="account" data-view="more" aria-label="Inställningar">
-      <span id="me"></span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>
+    <button type="button" id="menu-open" aria-label="Visa menyn" aria-controls="drawer" aria-expanded="false" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
     </button>
+    <h1 id="title"></h1>
   </header>
 
-  <nav aria-label="Vyer">
-    <button type="button" data-view="swipe">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="12" height="17" rx="2"/><path d="M8 7L4.5 8l3 12 6-1.5"/></svg>
-      <span>Swipea</span>
-      <span class="badge" id="n-swipe"></span>
-    </button>
-    <button type="button" data-view="liked">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15 4 9.500A4.300 4.300 0 0112 7.500 4.300 4.300 0 0120 9.500C20 15 12 20 12 20z"/></svg>
-      <span>Gillade</span>
-    </button>
-    <button type="button" data-view="matches">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>
-      <span>Matcher</span>
-      <span class="badge" id="n-matches"></span>
-    </button>
-    <button type="button" data-view="history">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 108-8 8.500 8.500 0 00-6 2.700L4 9M4 4v5h5M12 8v4l3 2"/></svg>
-      <span>Historik</span>
-    </button>
-    <button type="button" data-view="taste">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18c2 0 2.500-1.500 1.500-2.500s-.5-3 1.500-3h3c2 0 3-1.500 3-3.500 0-5-4-9-9-9z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 8h.01"/></svg>
-      <span>Smak</span>
-    </button>
-  </nav>
+  <div id="side">
+    <nav id="tabs" aria-label="Vyer">
+      <button type="button" data-view="swipe">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="12" height="17" rx="2"/><path d="M8 7L4.5 8l3 12 6-1.5"/></svg>
+        <span>Swipea</span>
+        <span class="badge" id="n-swipe"></span>
+      </button>
+      <button type="button" data-view="matches">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>
+        <span>Matcher</span>
+        <span class="badge" id="n-matches"></span>
+      </button>
+      <button type="button" id="profile" aria-controls="drawer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c1-4 4-6 7.500-6s6.500 2 7.500 6"/></svg>
+        <span>Profil</span>
+        <span class="prick" id="n-profile" hidden><span class="sr">, ny inbjudan</span></span>
+      </button>
+    </nav>
+    <div id="shade"></div>
+    <nav id="drawer" aria-label="Profil">
+      <p id="me"></p>
+      <button type="button" data-view="liked">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15 4 9.500A4.300 4.300 0 0112 7.500 4.300 4.300 0 0120 9.500C20 15 12 20 12 20z"/></svg>
+        <span>Gillade</span>
+      </button>
+      <button type="button" data-view="history">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 108-8 8.500 8.500 0 00-6 2.700L4 9M4 4v5h5M12 8v4l3 2"/></svg>
+        <span>Historik</span>
+      </button>
+      <button type="button" data-view="taste">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18c2 0 2.500-1.500 1.500-2.500s-.5-3 1.500-3h3c2 0 3-1.500 3-3.500 0-5-4-9-9-9z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 8h.01"/></svg>
+        <span>Smak</span>
+      </button>
+      <hr>
+      <button type="button" data-view="more">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>
+        <span>Inställningar</span>
+        <span class="prick" id="n-more" hidden><span class="sr">, ny inbjudan</span></span>
+      </button>
+    </nav>
+  </div>
 
   <main id="swipe">
-    <div id="group-bar" class="bar">
-      <select id="group-pick" class="group-pick" aria-label="Grupp" hidden></select>
-      <button type="button" id="filter-row" class="filter-row" aria-haspopup="dialog" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
-        <span class="sr">Ändra filtret: </span>
-        <span id="filter-text"></span>
-      </button>
-      <div id="category-row" hidden>
-        <button type="button" id="category-open" class="filter-row" aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
-          <span class="sr">Välj kategorier: </span>
-          <span id="category-text"></span>
-          <span id="category-left"></span>
-        </button>
-        <button type="button" id="category-clear" aria-label="Visa alla kategorier" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-        </button>
+    <div id="card-top">
+      <div id="modes" role="group" aria-label="Swipea eller träna">
+        <button type="button" id="mode-buy" aria-pressed="false">Swipea</button>
+        <button type="button" id="mode-train" aria-pressed="false">Träna</button>
       </div>
+      <button type="button" id="filter-open" class="card-pick" aria-haspopup="dialog" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+        <span>Filter</span>
+      </button>
+      <button type="button" id="category-open" class="card-pick" aria-haspopup="dialog" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+        <span id="category-text"></span>
+      </button>
     </div>
-    <div id="invite" class="note" hidden>
-      <p id="invite-text"></p>
-      <button type="button" id="invite-show" aria-haspopup="dialog">Visa</button>
-    </div>
-    <div id="nudge" class="note" hidden>
-      <p>Få en notis när det finns nya tavlor</p>
-      <button type="button" id="nudge-on" class="main">Slå på</button>
-      <button type="button" id="nudge-off">Inte nu</button>
-    </div>
+    <div id="stack"></div>
     <div id="round" hidden>
       <div class="meter" aria-hidden="true"><i id="round-fill"></i></div>
       <span id="round-text"></span>
     </div>
-    <div id="stack"></div>
-    <section id="ask" aria-labelledby="ask-title" hidden></section>
     <div id="buttons">
       <button id="no" aria-label="Nej, inte den här"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <button id="undo" aria-label="Ångra senaste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a5 5 0 010 10h-2"/></svg></button>
@@ -114,36 +111,39 @@
   <main id="taste" hidden></main>
 
   <main id="more" hidden>
-    <section>
-      <h2>Konto</h2>
-      <p id="me-name"></p>
-      <button type="button" id="logout">Logga ut</button>
-    </section>
-    <section>
+    <section class="ruta">
       <h2>Grupper</h2>
-      <p id="groups-none">Du är inte med i någon grupp än.</p>
+      <div id="invite" class="rad" hidden>
+        <p id="invite-text"></p>
+        <button type="button" id="invite-show" aria-haspopup="dialog">Visa</button>
+      </div>
+      <p id="groups-none" class="rad">Du är inte med i någon grupp än.</p>
       <ul id="group-list"></ul>
-      <div class="chips">
-        <button type="button" id="group-new" aria-haspopup="dialog">Skapa grupp</button>
-        <button type="button" id="group-join" aria-haspopup="dialog">Gå med i grupp</button>
+      <div class="rad">
+        <button type="button" id="group-new" class="lank" aria-haspopup="dialog">Skapa grupp</button>
+        <button type="button" id="group-join" class="lank" aria-haspopup="dialog">Gå med i grupp</button>
       </div>
     </section>
-    <section>
+    <section class="ruta">
       <h2>Filter</h2>
-      <p id="more-filter-text"></p>
-      <button type="button" id="more-filter" aria-haspopup="dialog">Ändra filtret</button>
+      <ul id="filter-list"></ul>
     </section>
-    <section>
+    <section class="ruta">
       <h2>Notiser</h2>
-      <p id="push-text"></p>
-      <button id="push" class="main"></button>
-      <button id="push-test" hidden>Skicka testnotis</button>
+      <div class="rad">
+        <div>Nya tavlor i filtret<p id="push-text" class="by"></p></div>
+        <button type="button" id="push" class="toggle" role="switch" aria-checked="false" aria-label="Notiser" aria-describedby="push-text"></button>
+      </div>
+      <button type="button" id="push-test" class="lank" hidden>Skicka testnotis</button>
     </section>
-    <section>
-      <h2>Senaste kollen</h2>
-      <p id="run"></p>
+    <section class="ruta">
+      <h2>Konto</h2>
+      <div class="rad">
+        <p id="me-name"></p>
+        <button type="button" id="logout">Logga ut</button>
+      </div>
     </section>
-    <p id="version" class="by" hidden></p>
+    <p class="by foot"><span id="run"></span> <span id="version" hidden></span></p>
   </main>
 </div>
 
@@ -172,6 +172,15 @@
     </div>
     <p id="filter-changed" class="by"></p>
   </form>
+</dialog>
+
+<dialog id="pick" class="panel" aria-labelledby="pick-title">
+  <div class="head">
+    <h2 id="pick-title" tabindex="-1" autofocus>Vilket filter?</h2>
+    <button type="button" id="pick-close" class="shut" aria-label="Stäng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="pick-list"></div>
+  <button type="button" id="pick-change">Ändra filtret</button>
 </dialog>
 
 <dialog id="categories" class="panel" aria-labelledby="categories-title">
@@ -222,9 +231,10 @@
 
 <div id="toast" role="status"></div>
 <template id="icon-info"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></template>
-<template id="icon-filter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg></template>
+<template id="icon-down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></template>
+<template id="icon-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></template>
 <template id="icon-close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></template>
-<script src="vendor/supabase.js?v=f683e894"></script>
-<script type="module" src="app.js?v=f683e894"></script>
+<script src="vendor/supabase.js?v=9d308ec5"></script>
+<script type="module" src="app.js?v=9d308ec5"></script>
 </body>
 </html>

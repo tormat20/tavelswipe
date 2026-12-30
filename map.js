@@ -13,8 +13,6 @@ export const TRAITS = [
   { id: 'play', low: 'allvarligt', high: 'lekfullt' },
 ];
 
-export const REASONS = { color: 'Färgerna', shape: 'Formerna', mood: 'Känslan', material: 'Materialet', subject: 'Motivet' };
-
 const POINTS_AT = {
   color: ['warmth', 'lightness', 'saturation', 'contrast'],
   shape: ['density', 'abstraction', 'geometry'],

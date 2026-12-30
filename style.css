@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  --wall: #e6e8ea; --card: #fff; --ink: #16202b; --soft: #55616d; --line: #cdd2d7; --yes: #d3341f; --navy: #16324f;
+  --wall: #e6e8ea; --card: #fff; --ink: #16202b; --soft: #55616d; --line: #cdd2d7; --yes: #d3341f; --navy: #16324f; --note: #c23a2e;
   --dock: 64px; --under-dock: calc(var(--dock) + 8px + env(safe-area-inset-bottom));
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -28,81 +28,114 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
 #login-error { color: var(--yes); }
 
 #app {
-  height: 100dvh; max-width: 620px; margin: 0 auto; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh; max-width: 620px; margin: 0 auto; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   padding-top: env(safe-area-inset-top);
 }
 #app > main { grid-area: 2 / 1; }
 
-#top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px 2px; }
-#title { font-size: 22px; line-height: 1.2; white-space: nowrap; }
-#account { flex: 0 1 auto; display: flex; align-items: center; gap: 6px; margin-left: auto; padding: 0 10px; min-width: 44px; border-radius: 22px; }
-#account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 10em; font-size: 14px; }
-#account svg { flex: none; width: 22px; height: 22px; }
-#account[aria-current] { border-color: var(--navy); box-shadow: inset 0 0 0 1px var(--navy); }
+#top { display: flex; align-items: center; gap: 4px; padding: 6px 12px 2px; }
+#title { font-size: 22px; line-height: 44px; white-space: nowrap; }
+#menu-open { flex: none; width: 44px; margin-left: -8px; padding: 0; border: 0; background: none; display: grid; place-content: center; color: var(--soft); }
 
 .seg { display: flex; gap: 2px; padding: 2px; background: #d5d9dd; border-radius: 12px; }
 .seg button { flex: 1 1 auto; border: 0; background: none; border-radius: 10px; padding: 0 9px; min-height: 40px; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .seg button[aria-pressed="true"] { background: var(--card); font-weight: 650; box-shadow: 0 1px 3px #16202b40; }
-#modes { flex: 0 0 auto; }
-#modes button { display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 13px; line-height: 1.25; }
-#modes .count { font-weight: 400; }
-
-nav {
+/* Telefon: raden längst ner och lådan ligger fast var för sig. */
+#side { display: contents; }
+#tabs {
   position: fixed; z-index: 4; left: 50%; translate: -50% 0; bottom: calc(8px + env(safe-area-inset-bottom));
   width: min(420px, calc(100% - 24px)); height: var(--dock); display: flex; gap: 2px; padding: 5px;
   background: rgb(255 255 255 / .68); border: 1px solid rgb(255 255 255 / .75); border-radius: 22px;
   -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
   box-shadow: 0 1px 2px #16202b1f, 0 10px 30px #16202b2e;
 }
-nav button {
+#tabs button {
   position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   border: 0; background: none; padding: 0 2px; color: var(--soft); font-size: 12px; line-height: 1.2; border-radius: 17px; white-space: nowrap;
 }
-nav svg { width: 24px; height: 24px; }
-nav button[aria-current] { color: var(--ink); font-weight: 700; background: rgb(22 50 79 / .14); }
-nav button[aria-current] svg { stroke-width: 2.6; }
+#tabs svg { width: 24px; height: 24px; }
+#tabs button[aria-current] { color: var(--ink); font-weight: 700; background: rgb(22 50 79 / .14); }
+#tabs button[aria-current] svg { stroke-width: 2.6; }
 .badge {
   position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; padding: 0 5px; border-radius: 9px;
   background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums;
 }
 .badge:empty { display: none; }
+#n-swipe { background: var(--note); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  nav { background: #fff; }
+  #tabs { background: #fff; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  nav { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  #tabs { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* En röd prick: någon har bjudit in mig. */
+.prick { position: relative; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--note); }
+#profile .prick { position: absolute; top: 5px; left: calc(50% + 9px); }
+
+#shade { position: fixed; z-index: 5; inset: 0; background: rgb(22 32 43 / .28); opacity: 0; pointer-events: none; transition: opacity .22s; }
+#shade.on { opacity: 1; pointer-events: auto; }
+#drawer {
+  position: fixed; z-index: 6; top: 0; bottom: 0; left: 0; width: calc(216px + env(safe-area-inset-left)); overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 2px; background: var(--card); box-shadow: 0 1px 2px #16202b1f, 0 10px 30px #16202b2e;
+  padding: calc(14px + env(safe-area-inset-top)) 10px calc(18px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+  transform: translateX(calc(-100% - 30px)); transition: transform .22s ease-out;
+}
+#drawer.on { transform: none; }
+#drawer > * { flex: none; }
+#me { padding: 8px 12px 6px; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* margin-top: auto lägger Inställningar längst ner. */
+#drawer hr { align-self: stretch; margin: auto 12px 6px; border: 0; border-top: 1px solid var(--line); }
+#drawer button, #tabs button { -webkit-user-select: none; user-select: none; }
+#drawer button { display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; background: none; border-radius: 12px; color: var(--soft); font-size: 15px; text-align: left; }
+#drawer button[aria-current] { color: var(--ink); font-weight: 650; background: rgb(22 50 79 / .14); }
+#drawer button[aria-current] svg { stroke-width: 2.5; }
+#drawer svg { flex: none; width: 22px; height: 22px; }
+#drawer .prick { margin-left: auto; }
+/* Utan pan-y på ytorna och allt i dem tar webbläsaren över draget som flyttar lådan. */
+@media (max-width: 699.98px) {
+  #list, #list *, #taste, #taste *, #more, #more *, #drawer, #drawer *, #shade { touch-action: pan-y; }
 }
 
-/* --cover är kortets nedersta del, bakom knapparna och menyn. */
+/* --cover är kortets nedersta del: strecket, knapparna och menyn. --top är luften ovanför kortet. */
 #swipe {
-  --card-gap: 0px; --buttons-bottom: calc(var(--under-dock) + 6px); --cover: calc(var(--buttons-bottom) - var(--card-gap) + 70px);
-  position: relative; display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr); padding: 2px 12px var(--card-gap);
+  --top: 8px; --card-gap: 0px; --buttons-bottom: calc(var(--under-dock) + 6px); --cover: calc(var(--buttons-bottom) - var(--card-gap) + 94px);
+  position: relative; display: grid; grid-template-rows: minmax(0, 1fr); padding: var(--top) 12px var(--card-gap);
 }
-#round { grid-area: 4 / 1; display: flex; align-items: center; gap: 8px; height: 16px; margin-bottom: 4px; font-size: 12px; line-height: 16px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#stack { position: relative; }
+/* Växeln och filtret ligger ovanpå kortet och står stilla när det dras. */
+#card-top { position: absolute; z-index: 3; left: 22px; right: 22px; top: calc(var(--top) + 10px); display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+#card-top > * { pointer-events: auto; }
+#modes { flex: none; display: flex; padding: 3px; background: var(--wall); border-radius: 22px; }
+#modes button { border: 0; background: none; border-radius: 19px; min-height: 38px; padding: 0 14px; font-size: 15px; color: var(--soft); white-space: nowrap; }
+#modes button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 650; box-shadow: 0 1px 3px #16202b40; }
+#modes .count { font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.card-pick { display: flex; align-items: center; gap: 6px; margin-left: auto; padding: 0 4px; border: 0; background: none; color: var(--soft); font-size: 15px; }
+.card-pick svg { flex: none; width: 18px; height: 18px; }
+.card-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-pick.on { color: var(--navy); font-weight: 600; }
+@media (max-width: 359px) {
+  #card-top { left: 18px; right: 18px; }
+  #modes button { padding: 0 10px; }
+}
+#round { position: absolute; z-index: 3; left: 26px; right: 26px; bottom: calc(var(--buttons-bottom) + 70px); display: flex; align-items: center; gap: 8px; height: 20px; font-size: 12px; line-height: 20px; color: var(--soft); font-variant-numeric: tabular-nums; pointer-events: none; }
 #round-text { white-space: nowrap; }
 .meter { flex: 1; height: 4px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .meter i { display: block; height: 100%; width: 0; background: var(--navy); }
-#stack { position: relative; grid-area: 5 / 1; }
-.note { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-.note p { flex: 1; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
-.note button { padding: 6px 10px; font-size: 14px; white-space: nowrap; }
-#invite { grid-area: 2 / 1; }
-#nudge { grid-area: 3 / 1; }
 .card {
   position: absolute; inset: 0; background: var(--card); border-radius: 14px 14px 0 0; overflow: hidden; display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding-bottom: var(--cover); box-shadow: 0 1px 2px #16202b22, 0 10px 28px #16202b1f;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 64px 0 var(--cover); box-shadow: 0 1px 2px #16202b22, 0 10px 28px #16202b1f;
   touch-action: pan-y; user-select: none; -webkit-user-select: none; will-change: transform;
 }
 .card:first-child:not(:last-child) { transform: scale(.965); }
 .card.top { cursor: grab; }
 .card.moving { transition: transform .28s ease-out; }
 /* Bild och namn hålls ihop och centreras; en hög bild krymper så att namnet får plats. */
-.card figure { margin: 0; padding: 10px 10px 0; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+.card figure { margin: 0; padding: 0 10px; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
 .card figure img { flex: 0 1 auto; width: 100%; min-height: 0; object-fit: contain; pointer-events: none; }
 .card .name { flex: none; align-self: center; display: flex; align-items: center; gap: 6px; max-width: 100%; border: 0; background: none; padding: 0 10px; font-weight: 600; }
 .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name svg { flex: none; width: 20px; height: 20px; color: var(--soft); }
-.clip { position: absolute; top: 0; left: 0; right: 0; bottom: var(--cover); overflow: hidden; overflow: clip; pointer-events: none; z-index: 2; }
+.clip { position: absolute; top: 64px; left: 0; right: 0; bottom: var(--cover); overflow: hidden; overflow: clip; pointer-events: none; z-index: 2; }
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0; max-height: 65%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
   display: flex; flex-direction: column; gap: 6px; padding: 0 16px 8px; font-size: 15px; cursor: auto; pointer-events: auto;
@@ -123,24 +156,17 @@ nav button[aria-current] svg { stroke-width: 2.6; }
 a { color: var(--navy); text-underline-offset: 3px; }
 /* Stämplarna ligger mitt över bilden. */
 .stamp {
-  position: absolute; top: calc((100% - var(--cover)) / 2 - 48px); padding: 4px 14px; border-radius: 8px; font-size: 26px; font-weight: 750; color: #fff; opacity: 0; z-index: 3; pointer-events: none;
+  position: absolute; top: calc((100% - var(--cover)) / 2 - 16px); padding: 4px 14px; border-radius: 8px; font-size: 26px; font-weight: 750; color: #fff; opacity: 0; z-index: 3; pointer-events: none;
 }
 .stamp.y { left: 22px; background: var(--yes); transform: rotate(-9deg); }
 .stamp.n { right: 22px; background: var(--ink); transform: rotate(9deg); }
-.empty { position: absolute; inset: 0 0 var(--cover); display: grid; place-content: center; text-align: center; gap: 8px; padding: 24px; color: var(--soft); }
+.empty { display: grid; place-content: center; text-align: center; gap: 8px; color: var(--soft); }
+#stack .empty { position: absolute; inset: 0; padding: 64px 24px var(--cover); background: var(--card); border-radius: 14px 14px 0 0; box-shadow: 0 1px 2px #16202b22, 0 10px 28px #16202b1f; }
 .empty h2 { color: var(--ink); font-size: 24px; line-height: 1.2; }
 .empty button { justify-self: center; }
 
-#ask {
-  grid-area: 5 / 1; align-self: end; position: relative; z-index: 2; max-height: calc(100% - var(--cover)); overflow-y: auto; margin: 0 6px var(--cover); padding: 12px;
-  display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 28px #16202b33;
-}
-#ask .head { display: flex; align-items: center; gap: 10px; }
-#ask img { flex: 0 0 56px; width: 56px; height: 56px; object-fit: contain; }
-#ask h2 { font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
 .chips, .actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .actions { justify-content: flex-end; }
-#ask button { padding: 8px 12px; font-size: 15px; }
 .chips button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
 
 #buttons { position: absolute; z-index: 3; left: 0; right: 0; bottom: var(--buttons-bottom); display: flex; justify-content: center; align-items: center; gap: 26px; pointer-events: none; }
@@ -161,14 +187,48 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .tile .answer { right: 0; bottom: 0; }
 .filters button { flex: 1 1 0; display: grid; place-content: center; justify-items: center; padding: 4px 2px; min-height: 48px; line-height: 1.25; }
 .filters .count { font-size: 13px; font-weight: 400; color: var(--soft); }
+/* Gillade och Matcher: filtrets namn med pil, och Alla. */
+.chooser { position: relative; max-width: 520px; }
+.chooser .own { flex: 1.7 1 0; display: flex; border-radius: 10px; }
+.chooser .own.on { background: var(--card); box-shadow: 0 1px 3px #16202b40; }
+.chooser .own button { background: none; box-shadow: none; grid-template-columns: minmax(0, 1fr); }
+.chooser .own span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.chooser .own .arrow { flex: none; width: 40px; padding: 0; justify-items: center; border-left: 1px solid var(--line); border-radius: 0 10px 10px 0; }
+.arrow svg { width: 18px; height: 18px; }
+.chooser + .grid, .chooser + .empty { margin-top: 12px; }
+.menu { position: absolute; z-index: 2; top: calc(100% + 6px); left: 0; width: min(340px, 100%); padding: 6px; background: var(--card); border-radius: 14px; box-shadow: 0 1px 3px #16202b30, 0 12px 34px #16202b40; }
+.menu .choice { border-top: 0; }
+.menu hr { margin: 4px 8px; border: 0; border-top: 1px solid var(--line); }
+.menu .change { width: 100%; padding-left: 38px; border: 0; text-align: left; }
+/* En rad i en lista med filter: bock på den valda. */
+.choice { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 8px; width: 100%; padding: 10px 6px; border: 0; border-top: 1px solid var(--line); border-radius: 0; text-align: left; overflow-wrap: anywhere; }
+.choice svg { grid-row: span 2; width: 20px; height: 20px; visibility: hidden; }
+.choice[aria-pressed="true"] svg { visibility: visible; }
+.choice span { font-size: 14px; line-height: 1.35; color: var(--soft); }
 .lead { margin: 10px 2px 12px; font-size: 14px; color: var(--soft); }
-#list .empty { position: static; padding: 40px 24px; }
+#list .empty { padding: 40px 24px; }
 #list .fler { display: block; margin: 16px auto 0; }
 .tile button { width: 100%; font-size: 15px; padding: 8px; }
 
-#more { display: grid; gap: 28px; align-content: start; padding-top: 16px; }
-#more section { display: grid; gap: 8px; justify-items: start; }
-#more h2 { font-size: 20px; }
+#more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; padding-top: 16px; }
+.ruta { background: var(--card); border-radius: 14px; padding: 4px 16px; }
+/* Rubriken täcker strecket över den första raden, vilken den än är. */
+.ruta h2 { position: relative; margin-bottom: -1px; padding: 12px 0 4px; background: var(--card); color: var(--soft); font-size: 15px; font-weight: 600; }
+.ruta ul { list-style: none; margin: 0; padding: 0; }
+.rad { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.rad > div, .rad > p { flex: 1; overflow-wrap: anywhere; }
+.rad .by { font-size: 14px; line-height: 1.35; }
+.rad button { flex: none; padding: 6px 14px; font-size: 15px; white-space: nowrap; }
+.ruta .lank { border: 0; background: none; padding: 6px 0; color: var(--navy); font-size: 15px; font-weight: 600; }
+.rad .lank { margin-right: 8px; }
+.foot { padding: 0 16px; font-size: 14px; }
+.toggle { position: relative; width: 52px; border: 0; background: none; }
+.rad .toggle { padding: 0; }
+.toggle::before, .toggle::after { content: ''; position: absolute; border-radius: 16px; }
+.toggle::before { inset: 6px 0; background: #8a949e; }
+.toggle::after { top: 9px; left: 3px; width: 26px; height: 26px; background: #fff; transition: left .15s; }
+.toggle[aria-checked="true"]::before { background: var(--navy); }
+.toggle[aria-checked="true"]::after { left: 23px; }
 
 #taste { display: grid; gap: 16px; align-content: start; padding-top: 16px; }
 #taste h2 { font-size: 20px; }
@@ -193,40 +253,46 @@ a { color: var(--navy); text-underline-offset: 3px; }
 
 #toast {
   position: fixed; left: 50%; top: calc(62px + env(safe-area-inset-top)); translate: -50% 0; background: var(--ink); color: #fff;
-  padding: 10px 16px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; width: max-content; max-width: 88vw; text-align: center; z-index: 5;
+  padding: 10px 16px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; width: max-content; max-width: 88vw; text-align: center; z-index: 7;
 }
 #toast.on { opacity: 1; }
 @media (min-width: 700px) {
-  nav { top: calc(8px + env(safe-area-inset-top)); bottom: auto; width: max-content; height: 56px; }
-  nav button { flex: 0 0 auto; flex-direction: row; gap: 8px; padding: 0 16px; font-size: 15px; }
-  .badge { position: static; }
-  #app { padding-top: calc(72px + env(safe-area-inset-top)); }
-  #swipe { --card-gap: 12px; --buttons-bottom: 24px; }
-  .card { border-radius: 14px; }
-  #list, #taste, #more { padding-bottom: 24px; scroll-padding-bottom: 0; }
-  #toast { top: calc(130px + env(safe-area-inset-top)); }
+  /* Dator: en spalt i full höjd med både menyraden och profilsidorna. */
+  #side {
+    position: fixed; z-index: 4; top: 0; bottom: 0; left: 0; width: 220px; overflow-y: auto; display: flex; flex-direction: column;
+    padding: calc(16px + env(safe-area-inset-top)) 10px calc(18px + env(safe-area-inset-bottom)); background: var(--card); border-right: 1px solid var(--line);
+  }
+  #tabs, #drawer {
+    position: static; translate: none; transform: none; flex: none; flex-direction: column; width: auto; height: auto; overflow: visible; padding: 0;
+    background: none; border: 0; border-radius: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  #drawer { flex: 1 0 auto; }
+  #drawer::before { content: ''; margin: 6px 12px; border-top: 1px solid var(--line); }
+  #tabs button { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 0 12px; font-size: 15px; border-radius: 12px; }
+  #tabs svg { width: 22px; height: 22px; }
+  #tabs .badge { position: static; margin-left: auto; }
+  #tabs #profile, #shade, #menu-open { display: none; }
+  #app { max-width: none; margin: 0; padding-left: 220px; }
+  #top { padding: 20px 24px 2px; }
+  /* Swipea ligger mitt i ytan, rubrikerna i de andra vyerna till vänster. */
+  #swipe { --top: 20px; --card-gap: 20px; --buttons-bottom: 38px; width: 100%; max-width: 620px; justify-self: center; padding-inline: 20px; }
+  #title { font-size: 24px; }
+  #card-top { left: 30px; right: 30px; }
+  #round { left: 34px; right: 34px; }
+  .card, #stack .empty { border-radius: 14px; }
+  #list, #taste, #more { padding: 12px 24px 24px; scroll-padding-bottom: 0; }
+  #list > * { max-width: 1040px; }
+  #list > .seg, #taste > *, #more > * { max-width: 620px; }
+  #list > .chooser { max-width: 520px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+  #app:not([hidden]) ~ #toast { left: calc(50% + 110px); max-width: min(88vw, 100vw - 236px); }
 }
-@media (prefers-reduced-motion: reduce) { .card.moving, .sheet, .card.open .sheet, #toast { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .card.moving, .sheet, .card.open .sheet, #toast, #drawer, #shade, .toggle::after { transition: none; } }
 #list .lead + .filters { margin-bottom: 12px; }
 
-/* Raden som visar filtret och öppnar panelen. */
-.filter-row { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 4px 8px; border: 0; background: none; color: var(--soft); font-size: 14px; line-height: 1.3; }
-.filter-row svg { flex: none; width: 18px; height: 18px; }
-/* Gruppvalet ligger bredvid filterraden. */
-.bar { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
-#group-bar { grid-area: 1 / 1; }
-.bar .filter-row { flex: 1 1 0; }
-.group-pick { flex: 0 1 auto; max-width: 45%; min-height: 44px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 14px; text-overflow: ellipsis; }
-.group-pick:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
-#list .bar { margin-top: 6px; }
-#list .bar + .lead { margin-top: 4px; }
-#list .bar + .grid, #list .bar + .empty { margin-top: 8px; }
 .tile .with { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 
-/* Grupper i inställningarna och deras dialoger. */
-#group-list { list-style: none; margin: 0; padding: 0; justify-self: stretch; }
-#group-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
-#group-list div { flex: 1; overflow-wrap: anywhere; }
+/* Gruppernas dialoger. */
 #create-form, #join[open], #sure[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
 .panel h2, .panel p { overflow-wrap: anywhere; }
 .panel h3 { font-size: 16px; }
@@ -271,20 +337,15 @@ a { color: var(--navy); text-underline-offset: 3px; }
 #filter-changed { font-size: 14px; text-align: center; }
 @media (min-width: 700px) { .panel { width: 420px; margin: auto; border-radius: 16px; } }
 
-/* Raden i Träna: som filterraden, med ett kryss när något är valt. */
-#category-row { flex: 1 1 0; display: flex; align-items: center; }
-#category-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-#category-left { flex: none; font-variant-numeric: tabular-nums; }
-#category-left::before { content: '· '; }
-#category-clear { flex: none; width: 44px; padding: 0; border: 0; background: none; display: grid; place-content: center; color: var(--soft); }
-#category-clear svg { width: 18px; height: 18px; }
+/* "Vilket filter?" */
+#pick[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 
 /* Arket med kategorier: listan rullar, rubriken och knapparna ligger kvar. */
 #categories { overflow: hidden; }
 #categories[open] { display: flex; flex-direction: column; gap: 10px; }
-#categories .head { display: flex; align-items: flex-start; gap: 8px; }
-#categories h2 { flex: 1; padding-top: 8px; }
-#categories .shut { flex: none; width: 44px; margin-right: -10px; padding: 0; border: 0; background: none; display: grid; place-content: center; }
+.panel .head { display: flex; align-items: flex-start; gap: 8px; }
+.panel .head h2 { flex: 1; padding-top: 8px; }
+.panel .shut { flex: none; width: 44px; margin-right: -10px; padding: 0; border: 0; background: none; display: grid; place-content: center; }
 #category-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 #category-list details { border-top: 1px solid var(--line); }
 #category-list summary { display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; }

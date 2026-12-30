@@ -7,6 +7,10 @@ export const ordered = groups => [...groups].sort((a, b) =>
 
 export const choose = (groups, savedId) => groups.find(g => g.id === savedId) ?? ordered(groups)[0];
 
+// Gruppen som listorna visar. Matcher har bara delade grupper, så där byts det egna filtret mot den första delade.
+export const listGroup = (view, group, groups) =>
+  view === 'matches' && group.owner !== null ? ordered(groups).find(g => g.owner === null) ?? group : group;
+
 // Tavlorna med en matchning i gruppen. null = alla grupper.
 export const matchesIn = (rows, groupId) =>
   new Set(rows.filter(r => groupId === null || r.group_id === groupId).map(r => r.artwork_id));

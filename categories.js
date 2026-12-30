@@ -1,5 +1,5 @@
 // Artist Arenas kategorier för Träna. Rena funktioner: chosen är { key: [värden] }, ett tomt val betyder alla.
-import { SIZES } from './filter.js?v=f683e894';
+import { SIZES } from './filter.js?v=9d308ec5';
 
 const TECHNIQUES = [['Acrylic', 'Akryl'], ['Oil', 'Olja'], ['Spray paint', 'Spray'], ['Ink', 'Bläck'], ['Pencil', 'Penna'],
   ['Watercolor', 'Akvarell'], ['Collage', 'Collage'], ['Charcoal', 'Kol'], ['Textile', 'Textil'], ['Paper', 'Papper'], ['Putty', 'Spackel'],
@@ -72,3 +72,9 @@ export function clean(saved) {
 export const chosenNames = (chosen, c) => c.values.filter(([value]) => chosen[c.key]?.includes(value)).map(([, name]) => name);
 
 export const label = chosen => CATEGORIES.map(c => chosenNames(chosen, c).join(' eller ')).filter(Boolean).join(', ') || 'Alla kategorier';
+
+// Kort nog att stå bredvid växeln: första valet och hur många till.
+export function short(chosen) {
+  const [first, ...rest] = CATEGORIES.flatMap(c => chosenNames(chosen, c));
+  return !first ? 'Kategorier' : rest.length ? `${first} +${rest.length}` : first;
+}

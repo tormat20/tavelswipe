@@ -1,4 +1,4 @@
-import { CATEGORIES } from './categories.js?v=f683e894';
+import { CATEGORIES } from './categories.js?v=9d308ec5';
 
 const URL_ = 'https://fyhcaqfrfsmwudffaxdx.supabase.co';
 // Den här nyckeln är gjord för att ligga öppet; databasens regler styr vad en inloggad person når.
@@ -40,7 +40,6 @@ function real() {
     swipe: async (artwork_id, liked, control) => { ok(await sb.from('swipes').upsert({ artwork_id, liked, control, reasons: [], created_at: new Date().toISOString() })); },
     // Ett ändrat svar behåller sin tid, så att historiken och kontrollsvaren stämmer.
     change: async (id, liked) => { ok(await sb.from('swipes').update({ liked, reasons: [] }).eq('artwork_id', id)); },
-    setReasons: async (id, reasons) => { ok(await sb.from('swipes').update({ reasons }).eq('artwork_id', id)); },
     undo: async id => { ok(await sb.from('swipes').delete().eq('artwork_id', id)); },
     vapid: async () => (await (await fetch(FN + '/vapid')).json()).publicKey,
     saveSubscription: async s => { const j = s.toJSON(); ok(await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, ...j.keys })); },
@@ -106,7 +105,6 @@ function fake() {
     lastRun: async () => ({ ran_at: new Date().toISOString(), ok: true, available: 117, added: 5 }),
     swipe: async (id, liked, control) => { fail(); sw.set(id, { liked, control, reasons: [] }); },
     change: async (id, liked) => { fail(); sw.set(id, { liked, reasons: [] }); },
-    setReasons: async (id, reasons) => { fail(); if (sw.has(id)) sw.get(id).reasons = reasons; },
     undo: async id => { sw.delete(id); },
   };
 }
