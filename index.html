@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=f9932f4b">
+<link rel="stylesheet" href="style.css?v=35057868">
 </head>
 <body>
 <p id="loading">Hämtar tavlor …</p>
@@ -35,6 +35,14 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
     </button>
     <h1 id="title"></h1>
+    <div id="top-choice" hidden></div>
+    <div id="own-top" hidden>
+      <b id="own-name"></b>
+      <button type="button" id="own-more" data-view="more" aria-label="Inställningar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l2.800 2.800M16.200 16.200L19 19M19 5l-2.800 2.800M7.800 16.200L5 19"/></svg>
+        <span class="prick" id="n-own" hidden><span class="sr">, ny inbjudan</span></span>
+      </button>
+    </div>
   </header>
 
   <div id="side">
@@ -49,7 +57,7 @@
         <span>Matcher</span>
         <span class="badge" id="n-matches"></span>
       </button>
-      <button type="button" id="profile" aria-controls="drawer">
+      <button type="button" id="profile" data-view="profile">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c1-4 4-6 7.500-6s6.500 2 7.500 6"/></svg>
         <span>Profil</span>
         <span class="prick" id="n-profile" hidden><span class="sr">, ny inbjudan</span></span>
@@ -57,7 +65,7 @@
     </nav>
     <div id="shade"></div>
     <nav id="drawer" aria-label="Profil" tabindex="-1">
-      <p id="me"></p>
+      <button type="button" id="me" data-view="profile"></button>
       <button type="button" data-view="liked">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15 4 9.500A4.300 4.300 0 0112 7.500 4.300 4.300 0 0120 9.500C20 15 12 20 12 20z"/></svg>
         <span>Gillade</span>
@@ -85,7 +93,7 @@
         <button type="button" id="mode-buy" aria-pressed="false">Swipea</button>
         <button type="button" id="mode-train" aria-pressed="false">Träna</button>
       </div>
-      <button type="button" id="filter-open" class="card-pick" aria-haspopup="dialog" hidden>
+      <button type="button" id="filter-open" class="card-pick" aria-label="Filter" aria-haspopup="dialog" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
         <span>Filter</span>
       </button>
@@ -109,6 +117,17 @@
   <main id="list" hidden></main>
 
   <main id="taste" hidden></main>
+
+  <main id="own" hidden>
+    <div id="own-card">
+      <div id="own-tabs" role="group" aria-label="Om dig">
+        <button type="button" data-own="liked" aria-pressed="true">Gillade</button>
+        <button type="button" data-own="taste" aria-pressed="false">Din smak</button>
+        <button type="button" data-own="history" aria-pressed="false">Historik</button>
+      </div>
+      <div id="own-panel"></div>
+    </div>
+  </main>
 
   <main id="more" hidden>
     <section class="ruta">
@@ -234,7 +253,7 @@
 <template id="icon-down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></template>
 <template id="icon-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></template>
 <template id="icon-close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></template>
-<script src="vendor/supabase.js?v=f9932f4b"></script>
-<script type="module" src="app.js?v=f9932f4b"></script>
+<script src="vendor/supabase.js?v=35057868"></script>
+<script type="module" src="app.js?v=35057868"></script>
 </body>
 </html>

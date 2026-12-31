@@ -1,4 +1,4 @@
-import { CATEGORIES } from './categories.js?v=f9932f4b';
+import { CATEGORIES } from './categories.js?v=35057868';
 
 const URL_ = 'https://fyhcaqfrfsmwudffaxdx.supabase.co';
 // Den här nyckeln är gjord för att ligga öppet; databasens regler styr vad en inloggad person når.

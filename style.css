@@ -36,6 +36,15 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
 #top { display: flex; align-items: center; gap: 4px; padding: 6px 12px 2px; }
 #title { font-size: 22px; line-height: 44px; white-space: nowrap; }
 #menu-open { flex: none; width: 44px; margin-left: -8px; padding: 0; border: 0; background: none; display: grid; place-content: center; color: var(--soft); }
+/* Bredvid rubriken: filtret i Matcher, och namnet och kugghjulet på profilsidan. */
+#top-choice { flex: 1; max-width: 270px; margin-left: auto; padding-left: 4px; }
+#top-choice .seg { height: 44px; }
+#top-choice .chooser .own { flex-grow: 2.4; }
+#top-choice .filters button { min-height: 40px; padding-block: 0; line-height: 1.15; }
+#own-top { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+#own-name { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#own-more { position: relative; flex: none; width: 44px; margin-right: -8px; padding: 0; border: 0; background: none; display: grid; place-content: center; color: var(--soft); }
+#own-more .prick { position: absolute; top: 7px; right: 7px; }
 
 .seg { display: flex; gap: 2px; padding: 2px; background: #d5d9dd; border-radius: 12px; }
 .seg button { flex: 1 1 auto; border: 0; background: none; border-radius: 10px; padding: 0 9px; min-height: 40px; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -82,7 +91,8 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
 }
 #drawer.on { transform: none; }
 #drawer > * { flex: none; }
-#me { padding: 8px 12px 6px; font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Knappen är 44 px hög men tar samma plats som namnet gjorde, så att raderna under ligger kvar. */
+#drawer #me { display: block; margin-block: -2.25px; padding: 8px 12px 6px; color: var(--ink); font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* margin-top: auto lägger Inställningar längst ner. */
 #drawer hr { align-self: stretch; margin: auto 12px 6px; border: 0; border-top: 1px solid var(--line); }
 #drawer button, #tabs button { -webkit-user-select: none; user-select: none; }
@@ -94,12 +104,12 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
 #drawer .prick { margin-left: auto; }
 /* Utan pan-y på ytorna och allt i dem tar webbläsaren över draget som flyttar lådan. */
 @media (max-width: 699.98px) {
-  #swipe, #swipe *, #list, #list *, #taste, #taste *, #more, #more *, #drawer, #drawer *, #shade { touch-action: pan-y; }
+  #swipe, #swipe *, #list, #list *, #taste, #taste *, #more, #more *, #own, #own *, #drawer, #drawer *, #shade { touch-action: pan-y; }
 }
 
 /* --cover är kortets nedersta del: strecket, knapparna och menyn. --top är luften ovanför kortet. */
 #swipe {
-  --top: 8px; --card-gap: 0px; --buttons-bottom: calc(var(--under-dock) + 6px); --cover: calc(var(--buttons-bottom) - var(--card-gap) + 94px);
+  --top: 8px; --card-top: 14px; --card-gap: 0px; --buttons-bottom: calc(var(--under-dock) + 6px); --cover: calc(var(--buttons-bottom) - var(--card-gap) + 94px);
   position: relative; display: grid; grid-template-rows: minmax(0, 1fr); padding: var(--top) 12px var(--card-gap);
 }
 #stack { position: relative; }
@@ -114,9 +124,23 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
 .card-pick svg { flex: none; width: 18px; height: 18px; }
 .card-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-pick.on { color: var(--navy); font-weight: 600; }
-@media (max-width: 359px) {
-  #card-top { left: 18px; right: 18px; }
-  #modes button { padding: 0 10px; }
+/* Telefon: växeln och filtret delar rad med rubriken, ovanför kortet, och filtret är bara en ikon. */
+@media (max-width: 699.98px) {
+  #card-top { top: -46px; left: auto; right: 8px; height: 44px; gap: 4px; }
+  #modes { background: #d5d9dd; }
+  .card-pick { flex: none; justify-content: center; width: 44px; margin: 0; padding: 0; border-radius: 12px; }
+  .card-pick span { display: none; }
+  .card-pick svg { width: 22px; height: 22px; }
+  .card-pick.on { background: var(--navy); color: #fff; }
+}
+@media (max-width: 374.98px) {
+  #card-top { right: 6px; gap: 2px; }
+  #modes button { padding: 0 7px; }
+}
+/* Ett brett typsnitt och en fyrsiffrig siffra ska också få plats bredvid rubriken. */
+@media (max-width: 345px) {
+  #modes button { padding: 0 5px; font-size: 13px; }
+  #modes .count { font-size: 12px; }
 }
 #round { position: absolute; z-index: 3; left: 26px; right: 26px; bottom: calc(var(--buttons-bottom) + 70px); display: flex; align-items: center; gap: 8px; height: 20px; font-size: 12px; line-height: 20px; color: var(--soft); font-variant-numeric: tabular-nums; pointer-events: none; }
 #round-text { white-space: nowrap; }
@@ -124,7 +148,7 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
 .meter i { display: block; height: 100%; width: 0; background: var(--navy); }
 .card {
   position: absolute; inset: 0; background: var(--card); border-radius: 14px 14px 0 0; overflow: hidden; display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 64px 0 var(--cover); box-shadow: 0 1px 2px #16202b22, 0 10px 28px #16202b1f;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: var(--card-top) 0 var(--cover); box-shadow: 0 1px 2px #16202b22, 0 10px 28px #16202b1f;
   touch-action: pan-y; user-select: none; -webkit-user-select: none; will-change: transform;
 }
 .card:first-child:not(:last-child) { transform: scale(.965); }
@@ -136,7 +160,7 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
 .card .name { flex: none; align-self: center; display: flex; align-items: center; gap: 6px; max-width: 100%; border: 0; background: none; padding: 0 10px; font-weight: 600; }
 .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name svg { flex: none; width: 20px; height: 20px; color: var(--soft); }
-.clip { position: absolute; top: 64px; left: 0; right: 0; bottom: var(--cover); overflow: hidden; overflow: clip; pointer-events: none; z-index: 2; }
+.clip { position: absolute; top: var(--card-top); left: 0; right: 0; bottom: var(--cover); overflow: hidden; overflow: clip; pointer-events: none; z-index: 2; }
 .sheet {
   position: absolute; left: 0; right: 0; bottom: 0; max-height: 65%; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
   display: flex; flex-direction: column; gap: 6px; padding: 0 16px 8px; font-size: 15px; cursor: auto; pointer-events: auto;
@@ -162,7 +186,7 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .stamp.y { left: 22px; background: var(--yes); transform: rotate(-9deg); }
 .stamp.n { right: 22px; background: var(--ink); transform: rotate(9deg); }
 .empty { display: grid; place-content: center; text-align: center; gap: 8px; color: var(--soft); }
-#stack .empty { position: absolute; inset: 0; padding: 64px 24px var(--cover); background: var(--card); border-radius: 14px 14px 0 0; box-shadow: 0 1px 2px #16202b22, 0 10px 28px #16202b1f; }
+#stack .empty { position: absolute; inset: 0; padding: var(--card-top) 24px var(--cover); background: var(--card); border-radius: 14px 14px 0 0; box-shadow: 0 1px 2px #16202b22, 0 10px 28px #16202b1f; }
 .empty h2 { color: var(--ink); font-size: 24px; line-height: 1.2; }
 .empty button { justify-self: center; }
 
@@ -176,7 +200,7 @@ a { color: var(--navy); text-underline-offset: 3px; }
 #buttons #undo svg { width: 20px; height: 20px; }
 #yes { background: var(--yes); border-color: var(--yes); color: #fff; }
 
-#list, #taste, #more { overflow-y: auto; padding: 8px 12px calc(var(--under-dock) + 24px); position: relative; scroll-padding-bottom: var(--under-dock); }
+#list, #taste, #more, #own { overflow-y: auto; padding: 8px 12px calc(var(--under-dock) + 24px); position: relative; scroll-padding-bottom: var(--under-dock); }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .tile { background: var(--card); border-radius: 12px; padding: 10px; display: grid; grid-template-rows: auto 1fr auto; gap: 8px; }
 .tile a.pic { position: relative; display: block; aspect-ratio: 1; }
@@ -198,6 +222,11 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .arrow svg { width: 18px; height: 18px; }
 .chooser + .grid, .chooser + .empty { margin-top: 12px; }
 .menu { position: absolute; z-index: 2; top: calc(100% + 6px); left: 0; width: min(340px, 100%); padding: 6px; background: var(--card); border-radius: 14px; box-shadow: 0 1px 3px #16202b30, 0 12px 34px #16202b40; }
+/* I rubrikraden rullar inget, så listan rullar själv och slutar ovanför raden längst ner. */
+#top .menu {
+  z-index: 3; left: auto; right: 0; width: min(340px, 100vw - 24px); overflow-y: auto; overscroll-behavior: contain;
+  max-height: calc(100dvh - env(safe-area-inset-top) - var(--under-dock) - 64px);
+}
 .menu .choice { border-top: 0; }
 .menu hr { margin: 4px 8px; border: 0; border-top: 1px solid var(--line); }
 .menu .change { width: 100%; padding-left: 38px; border: 0; text-align: left; }
@@ -233,8 +262,8 @@ a { color: var(--navy); text-underline-offset: 3px; }
 
 #taste { display: grid; gap: 16px; align-content: start; padding-top: 16px; }
 #taste h2 { font-size: 20px; }
-#taste ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
-#taste li { position: relative; display: grid; gap: 4px; }
+#taste ul, #own ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+#taste li, #own li { position: relative; display: grid; gap: 4px; }
 .ends { display: flex; justify-content: space-between; gap: 14px; }
 .ends span:last-child { text-align: right; }
 .track { position: relative; height: 16px; margin: 0 8px; }
@@ -251,6 +280,25 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .share .fill { display: block; height: 100%; border-radius: 4px; background: var(--navy); }
 .share .mark { position: absolute; top: -3px; width: 2px; height: 14px; translate: -50% 0; background: var(--ink); box-shadow: 0 0 0 1px var(--wall); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Profilsidan: ett kort med rubrikerna till vänster och en bit av det valda till höger. */
+#own-card {
+  display: grid; grid-template-columns: 104px minmax(0, 1fr); min-height: 470px; background: var(--card); border-radius: 14px; box-shadow: 0 1px 3px #16202b26;
+}
+#own-tabs { display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; border-right: 1px solid var(--line); }
+#own-tabs button { padding: 0 8px; min-height: 48px; border: 0; background: none; border-radius: 12px; color: var(--soft); font-size: 15px; text-align: left; white-space: nowrap; }
+#own-tabs button[aria-pressed="true"] { color: var(--ink); font-weight: 700; background: rgb(22 50 79 / .14); }
+#own-panel { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 16px 14px; }
+#own h2 { font-size: 18px; }
+#own li p { display: none; }
+#own li { font-size: 14px; }
+#own .lank { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--navy); font-size: 15px; font-weight: 600; }
+#own .pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#own .pics a { display: block; aspect-ratio: 1; min-height: 0; }
+#own img { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; }
+#own .rad { gap: 10px; padding: 6px 0; border-top: 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+#own .rad img { flex: none; width: 44px; height: 44px; }
+#own .rad span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 #toast {
   position: fixed; left: 50%; top: calc(62px + env(safe-area-inset-top)); translate: -50% 0; background: var(--ink); color: #fff;
@@ -275,15 +323,20 @@ a { color: var(--navy); text-underline-offset: 3px; }
   #tabs #profile, #shade, #menu-open { display: none; }
   #app { max-width: none; margin: 0; padding-left: 220px; }
   #top { padding: 20px 24px 2px; }
+  #top.swiping { display: none; }
   /* Swipea ligger mitt i ytan, rubrikerna i de andra vyerna till vänster. */
-  #swipe { --top: 20px; --card-gap: 20px; --buttons-bottom: 38px; width: 100%; max-width: 620px; justify-self: center; padding-inline: 20px; }
+  #swipe { --top: 20px; --card-top: 64px; --card-gap: 20px; --buttons-bottom: 38px; width: 100%; max-width: 620px; justify-self: center; padding-inline: 20px; }
   #title { font-size: 24px; }
   #card-top { left: 30px; right: 30px; }
   #round { left: 34px; right: 34px; }
   .card, #stack .empty { border-radius: 14px; }
-  #list, #taste, #more { padding: 12px 24px 24px; scroll-padding-bottom: 0; }
+  #list, #taste, #more, #own { padding: 12px 24px 24px; scroll-padding-bottom: 0; }
+  #top-choice { max-width: 360px; margin-left: 12px; }
+  #top .menu { left: 0; right: auto; max-height: calc(100dvh - 90px); }
+  #own-card { grid-template-columns: 150px minmax(0, 1fr); }
+  #own .pics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #list > * { max-width: 1040px; }
-  #list > .seg, #taste > *, #more > * { max-width: 620px; }
+  #list > .seg, #taste > *, #more > *, #own > * { max-width: 620px; }
   #list > .chooser { max-width: 520px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
   #app:not([hidden]) ~ #toast { left: calc(50% + 110px); max-width: min(88vw, 100vw - 236px); }

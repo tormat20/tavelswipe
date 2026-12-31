@@ -1,12 +1,12 @@
-import { api } from './api.js?v=f9932f4b';
-import { train, rank, trainingOrder } from './taste.js?v=f9932f4b';
-import { tasteMap, summary, motifs } from './map.js?v=f9932f4b';
-import * as rounds from './rounds.js?v=f9932f4b';
-import { isControl } from './control.js?v=f9932f4b';
-import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=f9932f4b';
-import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=f9932f4b';
-import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=f9932f4b';
-import { position, settle, canPull } from './drawer.js?v=f9932f4b';
+import { api } from './api.js?v=35057868';
+import { train, rank, trainingOrder } from './taste.js?v=35057868';
+import { tasteMap, summary, motifs } from './map.js?v=35057868';
+import * as rounds from './rounds.js?v=35057868';
+import { isControl } from './control.js?v=35057868';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=35057868';
+import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=35057868';
+import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=35057868';
+import { position, settle, canPull } from './drawer.js?v=35057868';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -332,20 +332,21 @@ const viewed = (v = view) => listGroup(v, group, groups);
 const byGroup = () => view === 'history' || tab[view] === 'in' || !shared().length;
 
 // Rutornas bilder sparas och flyttas in i den nya rutan, för annars blinkar de i Safari när listan byggs om.
-const tileImages = new Map();
-function tileImage(a) {
-  const key = `${a.id} ${imageUrl(a, 400)}`;
-  let img = tileImages.get(key);
+// Profilsidan har ett eget lager, så att den inte tar bilderna ur listorna.
+function kept(images, key, a, failed) {
+  let img = images.get(key);
   // complete utan bredd: bilden misslyckades, så den får försöka igen.
   if (!img || (img.complete && !img.naturalWidth)) {
     img = picture(a, 400, 'lazy');
     img.decoding = 'sync';
-    // Gick bilden inte att ladda byggs listan om nästa gång, så att den får försöka igen.
-    img.addEventListener('error', () => { drawn = null; });
-    tileImages.set(key, img);
+    // Gick bilden inte att ladda byggs vyn om nästa gång, så att den får försöka igen.
+    img.addEventListener('error', failed);
+    images.set(key, img);
   }
   return img;
 }
+const tileImages = new Map();
+const tileImage = a => kept(tileImages, `${a.id} ${imageUrl(a, 400)}`, a, () => { drawn = null; });
 // Under Filter ryms allt, så där märks bara det som inte går att köpa.
 const offText = a => (byGroup() ? whyNot(viewed(), a) : null) ?? unavailable(a);
 const matchedWith = a => view === 'matches' && tab.matches === 'all' ? withWhom(rows, a.id, names, userId) : [];
@@ -415,22 +416,26 @@ function listed(v, key) {
     : ([id, liked]) => liked && (!matched || matched.has(id)) && (key === 'all' || fits(viewed(v), arts.get(id)));
   return answers.filter(keep).map(([id]) => arts.get(id));
 }
+// Väljaren med filtret ligger i rubrikraden i Matcher och överst i listan annars.
+const chooserRoots = () => [$('top-choice'), $('list')];
+const inChooser = selector => $('top-choice').querySelector(selector) ?? $('list').querySelector(selector);
 // Antalen kan ändras medan rutorna ligger kvar.
 function countFilters() {
-  for (const b of $('list').querySelectorAll('[data-filter]'))
+  for (const b of chooserRoots().flatMap(r => [...r.querySelectorAll('[data-filter]')]))
     b.querySelector('.count').textContent = number(listed(view, b.dataset.filter).length);
 }
 function drawList() {
-  keepFocus($('list'), () => {
+  keepFocus(chooserRoots(), () => {
     fillList();
     drawMenu();
   });
 }
 // Ritar om utan att fokus tappas, för listorna ritas även om i bakgrunden.
 function keepFocus(root, redraw) {
-  const held = root.contains(document.activeElement) && Object.entries(document.activeElement.dataset)[0];
+  const roots = [root].flat();
+  const held = roots.some(r => r.contains(document.activeElement)) && Object.entries(document.activeElement.dataset)[0];
   redraw();
-  if (held) root.querySelector(`[data-${held[0]}="${held[1]}"]`)?.focus({ preventScroll: true });
+  if (held) roots.map(r => r.querySelector(`[data-${held[0]}="${held[1]}"]`)).find(Boolean)?.focus({ preventScroll: true });
 }
 // Nyckeln för det som ligger i #list. Är den densamma rörs inte listan.
 let drawn = null;
@@ -439,6 +444,7 @@ function fillList() {
   if (v === 'matches' && !shared().length) {
     if (drawn === 'ingen grupp') return;
     drawn = 'ingen grupp';
+    $('top-choice').replaceChildren();
     $('list').replaceChildren(emptyState('Ingen grupp än', 'Skapa en grupp eller gå med i en, så hamnar tavlor ni gillar här.',
       button('Visa grupper', () => openView('more'), 'main')));
     return;
@@ -460,7 +466,7 @@ function fillList() {
     const b = el('button', { type: 'button', onclick: () => {
       tab[v] = k;
       drawList();
-      $('list').querySelector(`[data-filter="${k}"]`).focus();
+      inChooser(`[data-filter="${k}"]`).focus();
     } }, el('span', { textContent: text }), el('span', { className: 'count' }));
     b.dataset.filter = k;
     b.setAttribute('aria-pressed', k === key);
@@ -488,7 +494,10 @@ function fillList() {
   };
   add();
   const nothing = () => emptyState(...empty, ...(empty === OUTSIDE[v] ? [changeButton('main')] : []));
-  $('list').replaceChildren(...[lead, top, ...(list.length ? [grid, more] : [nothing()])].filter(Boolean));
+  // I Matcher ligger väljaren bredvid rubriken.
+  const up = v === 'matches';
+  $('top-choice').replaceChildren(...(up ? [top] : []));
+  $('list').replaceChildren(...[lead, up ? null : top, ...(list.length ? [grid, more] : [nothing()])].filter(Boolean));
   drawn = next;
   countFilters();
 }
@@ -501,7 +510,7 @@ const groupRows = (list, selected, pick) => list.map(g => {
   return b;
 });
 function drawMenu() {
-  const box = $('list').querySelector('.chooser');
+  const box = inChooser('.chooser');
   if (!box) return;
   box.querySelector('.menu')?.remove();
   const arrow = box.querySelector('.arrow');
@@ -518,7 +527,7 @@ function drawMenu() {
       closeMenu();
       selectGroup(id);
       drawList();
-      $('list').querySelector('[data-filter="in"]').focus();
+      inChooser('[data-filter="in"]').focus();
     }), el('hr'), change));
 }
 function closeMenu() {
@@ -550,9 +559,9 @@ function selectGroup(id) {
 }
 function drawGroupBits() {
   if ($('pick').open) drawPick();
-  if (menuOpen) keepFocus($('list'), drawMenu);
+  if (menuOpen) keepFocus(chooserRoots(), drawMenu);
   const invited = everyGroup.filter(g => g.invited && !g.joined);
-  $('invite').hidden = $('n-profile').hidden = $('n-more').hidden = !invited.length;
+  $('invite').hidden = $('n-profile').hidden = $('n-more').hidden = $('n-own').hidden = !invited.length;
   $('invite-text').textContent = invited.length ? `Du är inbjuden till ${listFormat.format(invited.map(g => g.name))}` : '';
 }
 
@@ -580,6 +589,7 @@ function redrawFilter() {
   drawStack();
   if (view in CHOICES) drawList();
   if (view === 'more') drawMore();
+  if (view === 'profile') drawOwn();
 }
 // Läser bara om grupperna, så att en ändring av den andra syns.
 async function syncGroup() {
@@ -923,16 +933,19 @@ function motifSection() {
     rest.length ? el('p', { className: 'unknown', textContent: `Ingen tydlig skillnad: ${names(rest)}.` }) : null);
 }
 
+function notYet() {
+  const yes = [...swipes.values()].filter(Boolean).length;
+  return `Vi vet inte än. Kartan växer mest av dina ja, så sikta på omkring 40. Hittills: ${yes} ja och ${swipes.size - yes} nej.`;
+}
 function drawTaste() {
   const map = tasteMap(samples()), strong = summary(map);
-  const yes = [...swipes.values()].filter(Boolean).length;
   const enough = t => t.likes >= 5 && t.passes >= 5;
   const rows = map.filter(enough), unknown = map.filter(t => !enough(t));
   const title = el('h2', { textContent: !myName ? 'Din smak' : `${myName}${/[sxz]$/i.test(myName) ? '' : 's'} smak` });
   $('taste').replaceChildren(...[
     title,
     el('p', { textContent: strong.length ? `Du dras mot ${listFormat.format(strong)}.`
-      : `Vi vet inte än. Kartan växer mest av dina ja, så sikta på omkring 40. Hittills: ${yes} ja och ${swipes.size - yes} nej.` }),
+      : notYet() }),
     rows.length ? el('ul', {}, ...rows.map(traitRow)) : null,
     unknown.length ? el('p', { className: 'unknown', textContent: `För lite underlag än: ${unknown.map(t => `${t.low} eller ${t.high}`).join('; ')}.` }) : null,
     motifSection(),
@@ -948,6 +961,50 @@ function drawTaste() {
       el('p', { textContent: verdict }),
       el('p', { textContent: `Räknat på ${s.likes} ja och ${s.passes} nej.` })));
   }).catch(() => {});
+}
+
+// Profilsidan: en bit av Gillade, smaken och Historik. ownDrawn är nyckeln för det som ligger i panelen.
+let ownTab = 'liked', ownDrawn = null;
+const ownImages = new Map();
+const ownImage = (a, kind) => kept(ownImages, `${kind} ${a.id} ${imageUrl(a, 400)}`, a, () => { ownDrawn = null; });
+const nothingYet = ([title, text]) => [el('p', {}, el('b', { textContent: title })), el('p', { className: 'by', textContent: text })];
+const seeAll = (textContent, onclick) => button(textContent, onclick, 'lank');
+const seeList = (v, n) => seeAll(`Visa alla ${number(n)} ›`, () => { tab[v] = 'all'; openFrom(v); });
+// Varje flik ger nyckeln för det den visar, och det som bygger det.
+const OWN = {
+  liked: () => {
+    const list = listed('liked', 'all'), six = list.slice(0, 6);
+    return [[list.length, six.map(a => [a.id, a.title, a.artist, a.url, imageUrl(a, 400)])], 'Gillade', () => list.length
+      ? [el('div', { className: 'pics' }, ...six.map(a => link(a, ownImage(a, 'liked')))), seeList('liked', list.length)]
+      : nothingYet(EMPTY.liked)];
+  },
+  taste: () => {
+    const sure = tasteMap(samples()).filter(t => t.confidence >= 0.5).sort((a, b) => Math.abs(b.lean) - Math.abs(a.lean)).slice(0, 5);
+    const text = sure.length ? null : notYet();
+    return [[sure, text], 'Din smak', () => [
+      sure.length ? el('ul', {}, ...sure.map(traitRow)) : el('p', { textContent: text }),
+      seeAll('Visa hela smaken ›', () => openFrom('taste'))]];
+  },
+  history: () => {
+    const list = listed('history', 'all'), five = list.slice(0, 5);
+    const row = a => {
+      const img = ownImage(a, 'history');
+      // Titeln står bredvid.
+      img.alt = '';
+      return el('div', { className: 'rad', role: 'listitem' }, img, el('span', { textContent: a.title }), el('b', { textContent: swipes.get(a.id) ? 'Ja' : 'Nej' }));
+    };
+    return [[list.length, five.map(a => [a.id, a.title, swipes.get(a.id), imageUrl(a, 400)])], 'Historik', () => list.length
+      ? [el('div', { role: 'list' }, ...five.map(row)), seeList('history', list.length)]
+      : nothingYet(EMPTY.history.all)];
+  },
+};
+function drawOwn() {
+  for (const b of $('own-tabs').children) b.setAttribute('aria-pressed', b.dataset.own === ownTab);
+  const [shown, title, build] = OWN[ownTab]();
+  const next = JSON.stringify([ownTab, shown]);
+  if (next === ownDrawn) return;
+  ownDrawn = next;
+  $('own-panel').replaceChildren(el('h2', { textContent: title }), ...build());
 }
 
 const ios = /iPhone|iPad/.test(navigator.userAgent);
@@ -1032,23 +1089,28 @@ async function checkVersion() {
   } catch { /* inget nät: prova nästa gång */ }
 }
 
-const TITLES = { liked: 'Gillade', matches: 'Matcher', history: 'Historik', taste: 'Smak', more: 'Inställningar' };
+const TITLES = { swipe: 'Swipea', liked: 'Gillade', matches: 'Matcher', history: 'Historik', taste: 'Smak', more: 'Inställningar', profile: 'Profil' };
 function show(v) {
   // Byter man vy stängs listan, men inte när samma vy ritas om i bakgrunden.
   if (v !== view) menuOpen = false;
   view = v;
   const own = PROFILE.includes(v);
   document.querySelectorAll('[data-view]').forEach(b => markCurrent(b, b.dataset.view === v));
-  markCurrent($('profile'), own);
+  // Profil längst ner är markerad även på sidorna man når därifrån.
+  if (own) markCurrent($('profile'), true);
   $('menu-open').hidden = !own;
-  $('top').hidden = v === 'swipe';
-  $('title').textContent = TITLES[v] ?? '';
+  $('title').textContent = TITLES[v];
+  // På datorn har Swipea ingen rubrik, så att tavlan blir så stor som möjligt.
+  $('top').classList.toggle('swiping', v === 'swipe');
+  $('top-choice').hidden = v !== 'matches';
+  $('own-top').hidden = $('own').hidden = v !== 'profile';
   $('swipe').hidden = v !== 'swipe';
   $('list').hidden = !(v in CHOICES);
   $('taste').hidden = v !== 'taste';
   $('more').hidden = v !== 'more';
   if (v === 'more') drawMore();
   else if (v === 'taste') drawTaste();
+  else if (v === 'profile') drawOwn();
   else if (v !== 'swipe') {
     drawList();
     // Bara matchningarna ritas om: under Gillade ska ändrade rutor ligga kvar.
@@ -1062,7 +1124,7 @@ function openView(v) {
   syncGroup();
 }
 
-// Profil: sidorna om en själv. På telefon nås de i en låda från vänster över vilken vy som helst, på dator ligger den alltid framme.
+// Sidorna om en själv. De nås från profilsidan och från en låda från vänster, som på dator alltid ligger framme.
 const PROFILE = ['liked', 'history', 'taste', 'more'];
 let drawerOpen = false, drawerOpener = null;
 const wide = matchMedia('(min-width: 700px)');
@@ -1089,7 +1151,7 @@ function closeDrawer(focus = drawerOpener) {
 }
 
 // Vågrätt drag flyttar lådan med fingret. Ett lodrätt drag rullar sidan som vanligt.
-const SURFACES = '#swipe, #list, #taste, #more, #drawer, #shade';
+const SURFACES = '#swipe, #list, #taste, #more, #own, #drawer, #shade';
 // Kortets drag frågar samma sak, så att ett drag aldrig både flyttar lådan och svarar.
 const pullFrom = e => !wide.matches && canPull(view, e.clientX, drawerOpen);
 let pull = null, pulled = false;
@@ -1162,7 +1224,7 @@ async function load() {
 }
 function drawAccount(user) {
   const name = myName || user?.email || '';
-  $('me').textContent = name || 'Konto';
+  $('me').textContent = $('own-name').textContent = name || 'Konto';
   $('me-name').textContent = name ? `Inloggad som ${name}.` : 'Inloggad.';
 }
 async function start() {
@@ -1194,12 +1256,18 @@ async function refresh() {
   try { await load(); drawStack(); show(view); } catch { /* behåll det som visas */ }
 }
 
+// Knappen som trycktes försvinner med sidan, så fokus går till menyknappen eller den valda raden i spalten.
+function openFrom(v) {
+  openView(v);
+  (wide.matches ? $('drawer').querySelector('[aria-current]') : $('menu-open')).focus({ preventScroll: true });
+}
 document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => {
   openView(b.dataset.view);
   // Valet stänger lådan, och knappen som hade fokus följer med ut.
-  closeDrawer($('menu-open'));
+  closeDrawer($('menu-open').hidden ? $('profile') : $('menu-open'));
 }; });
-$('profile').onclick = () => openDrawer($('profile'));
+$('own-more').onclick = () => openFrom('more');
+for (const b of $('own-tabs').children) b.onclick = () => { ownTab = b.dataset.own; drawOwn(); };
 $('menu-open').onclick = () => openDrawer($('menu-open'));
 $('shade').onclick = () => closeDrawer();
 wide.addEventListener('change', () => { pull = null; movePull(null); setDrawer(false); });
@@ -1260,7 +1328,7 @@ $('filter').onclose = () => {
   document.body.append($('toast'));
   // Raden kan ha ritats om, så den letas upp på nytt.
   const again = view === 'swipe' ? $('filter-open') : view === 'more' ? $('filter-list').querySelector(`[data-group="${editing}"]`)
-    : $('list').querySelector('.arrow');
+    : inChooser('.arrow');
   (filterOpener?.isConnected && filterOpener.checkVisibility() ? filterOpener : again)?.focus();
 };
 $('category-open').onclick = openCategories;
@@ -1307,7 +1375,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' && drawerOpen) return closeDrawer();
   if (e.key === 'Escape' && menuOpen) {
     closeMenu();
-    $('list').querySelector('.arrow')?.focus();
+    inChooser('.arrow')?.focus();
     return;
   }
   if (view !== 'swipe' || drawerOpen || $('app').hidden || document.querySelector('dialog[open]') || e.target.closest('input, select') || e.repeat) return;
