@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=35057868">
+<link rel="stylesheet" href="style.css?v=54467c5f">
 </head>
 <body>
 <p id="loading">Hämtar tavlor …</p>
@@ -33,6 +33,9 @@
   <header id="top">
     <button type="button" id="menu-open" aria-label="Visa menyn" aria-controls="drawer" aria-expanded="false" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+    </button>
+    <button type="button" id="back" aria-label="Tillbaka" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
     <h1 id="title"></h1>
     <div id="top-choice" hidden></div>
@@ -103,20 +106,22 @@
       </button>
     </div>
     <div id="stack"></div>
-    <div id="round" hidden>
+    <div id="round" class="round" hidden>
       <div class="meter" aria-hidden="true"><i id="round-fill"></i></div>
       <span id="round-text"></span>
     </div>
-    <div id="buttons">
-      <button id="no" aria-label="Nej, inte den här"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-      <button id="undo" aria-label="Ångra senaste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a5 5 0 010 10h-2"/></svg></button>
-      <button id="yes" aria-label="Ja, gillar den"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15 4 9.500A4.300 4.300 0 0112 7.500 4.300 4.300 0 0120 9.500C20 15 12 20 12 20z"/></svg></button>
+    <div id="buttons" class="buttons">
+      <button id="no" class="no" aria-label="Nej, inte den här"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <button id="undo" class="undo" aria-label="Ångra senaste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a5 5 0 010 10h-2"/></svg></button>
+      <button id="yes" class="yes" aria-label="Ja, gillar den"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15 4 9.500A4.300 4.300 0 0112 7.500 4.300 4.300 0 0120 9.500C20 15 12 20 12 20z"/></svg></button>
     </div>
   </main>
 
   <main id="list" hidden></main>
 
   <main id="taste" hidden></main>
+
+  <main id="styles" hidden></main>
 
   <main id="own" hidden>
     <div id="own-card">
@@ -253,7 +258,7 @@
 <template id="icon-down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></template>
 <template id="icon-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></template>
 <template id="icon-close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></template>
-<script src="vendor/supabase.js?v=35057868"></script>
-<script type="module" src="app.js?v=35057868"></script>
+<script src="vendor/supabase.js?v=54467c5f"></script>
+<script type="module" src="app.js?v=54467c5f"></script>
 </body>
 </html>

@@ -1,12 +1,13 @@
-import { api } from './api.js?v=35057868';
-import { train, rank, trainingOrder } from './taste.js?v=35057868';
-import { tasteMap, summary, motifs } from './map.js?v=35057868';
-import * as rounds from './rounds.js?v=35057868';
-import { isControl } from './control.js?v=35057868';
-import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=35057868';
-import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=35057868';
-import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=35057868';
-import { position, settle, canPull } from './drawer.js?v=35057868';
+import { api } from './api.js?v=54467c5f';
+import { train, rank, trainingOrder } from './taste.js?v=54467c5f';
+import { tasteMap, summary, motifs } from './map.js?v=54467c5f';
+import * as rounds from './rounds.js?v=54467c5f';
+import { isControl } from './control.js?v=54467c5f';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=54467c5f';
+import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=54467c5f';
+import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=54467c5f';
+import { position, settle, canPull } from './drawer.js?v=54467c5f';
+import { compareStyles, described, nextPictures, pictureKey } from './styles.js?v=54467c5f';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -146,17 +147,29 @@ function card(a, top) {
   const { sheet, fill } = details(a, () => toggle(false));
   name.setAttribute('aria-expanded', 'false');
   name.setAttribute('aria-controls', sheet.id);
-  const c = el('article', { className: 'card' + (top ? ' top' : '') },
-    el('span', { className: 'stamp y', textContent: 'Ja' }), el('span', { className: 'stamp n', textContent: 'Nej' }),
-    el('figure', {}, picture(a, 1000), name),
-    el('div', { className: 'clip' }, sheet));
+  const c = cardShell(top, el('figure', {}, picture(a, 1000), name), el('div', { className: 'clip' }, sheet));
   c.close = () => toggle(false);
-  if (top) drag(c, () => toggle(!c.classList.contains('open'))); else c.inert = true;
+  if (top) drag(c, () => toggle(!c.classList.contains('open')), decide); else c.inert = true;
   return c;
 }
 
+// Det gemensamma för korten i Swipea och i Utforska smak.
+const cardShell = (top, ...kids) => el('article', { className: 'card' + (top ? ' top' : '') },
+  el('span', { className: 'stamp y', textContent: 'Ja' }), el('span', { className: 'stamp n', textContent: 'Nej' }), ...kids);
+// Kortet flyger åt sidan medan svaret sparas. Ger löftet om att hinna se det.
+function flyOff(c, liked) {
+  c.querySelector(liked ? '.y' : '.n').style.opacity = 1;
+  c.classList.add('moving');
+  c.style.transform = `translateX(${liked ? 130 : -130}%) rotate(${liked ? 14 : -14}deg)`;
+  return new Promise(r => setTimeout(r, small ? 0 : 230));
+}
+function drawMeter(root, n, goal) {
+  root.querySelector('i').style.width = `${goal ? n / goal * 100 : 0}%`;
+  root.querySelector('span').textContent = `${n} av ${goal}`;
+}
+
 // Under 8 px är ett tryck (öppnar eller stänger panelen), mer än så är ett drag (svarar).
-function drag(c, tap) {
+function drag(c, tap, respond) {
   let start = null, dx = 0, moved = false;
   const [yes, no] = c.querySelectorAll('.stamp');
   const move = x => {
@@ -192,7 +205,7 @@ function drag(c, tap) {
     start = null;
     if (!moved) return;
     c.classList.remove('dragging');
-    if (e.type === 'pointerup' && (fast || Math.abs(dx) > Math.min(120, c.offsetWidth * 0.28))) return decide(dx > 0);
+    if (e.type === 'pointerup' && (fast || Math.abs(dx) > Math.min(120, c.offsetWidth * 0.28))) return respond(dx > 0);
     c.classList.add('moving');
     move(0);
   };
@@ -251,8 +264,7 @@ function drawStack() {
 function drawRound() {
   const left = queue.length, goal = rounds.goal(round[mode], left), n = Math.min(round[mode].n, goal);
   $('round').hidden = !hasCard();
-  $('round-fill').style.width = `${goal ? n / goal * 100 : 0}%`;
-  $('round-text').textContent = `${n} av ${goal}`;
+  drawMeter($('round'), n, goal);
 }
 const number = v => v.toLocaleString('sv-SE');
 function counts() {
@@ -274,12 +286,10 @@ async function decide(liked) {
   if (busy || !hasCard()) return;
   busy = true;
   const a = queue[0], c = $('stack').querySelector('.top');
-  c.querySelector(liked ? '.y' : '.n').style.opacity = 1;
-  c.classList.add('moving');
-  c.style.transform = `translateX(${liked ? 130 : -130}%) rotate(${liked ? 14 : -14}deg)`;
+  const gone = flyOff(c, liked);
   try {
     const control = mode === 'train' && !hasChoice() && !handpicked.has(a.id) && isControl(a.id);
-    await Promise.all([api.swipe(a.id, liked, control), new Promise(r => setTimeout(r, small ? 0 : 230))]);
+    await Promise.all([api.swipe(a.id, liked, control), gone]);
     swipes.set(a.id, liked);
     reasons.delete(a.id);
     history.push(a.id);
@@ -944,6 +954,7 @@ function drawTaste() {
   const title = el('h2', { textContent: !myName ? 'Din smak' : `${myName}${/[sxz]$/i.test(myName) ? '' : 's'} smak` });
   $('taste').replaceChildren(...[
     title,
+    button('Utforska smak ›', openStyles, 'main'),
     el('p', { textContent: strong.length ? `Du dras mot ${listFormat.format(strong)}.`
       : notYet() }),
     rows.length ? el('ul', {}, ...rows.map(traitRow)) : null,
@@ -1005,6 +1016,248 @@ function drawOwn() {
   if (next === ownDrawn) return;
   ownDrawn = next;
   $('own-panel').replaceChildren(el('h2', { textContent: title }), ...build());
+}
+
+// Utforska smak: listan med stilar, 10 bilder ur en stil och resultatet. Svaren ligger för sig (style_swipes) och
+// rör aldrig swipes, kön eller modellen. explore: stilarna och mina svar på stilbilder, hämtade när vyn öppnas.
+// sitting: omgången i en stil: bilderna och hur många som är besvarade.
+let explore = null, screen = 'list', sitting = null, fetching = false, listSeq = 0, pageDrawn = null;
+const vectorCache = new Map();
+const styleStack = el('div', { className: 'stack' });
+// Mätaren och knapparna är kopior av Swipeas, utan id.
+function copyOf(id) {
+  const copy = $(id).cloneNode(true);
+  for (const e of [copy, ...copy.querySelectorAll('[id]')]) e.removeAttribute('id');
+  copy.hidden = false;
+  return copy;
+}
+const styleMeter = copyOf('round'), styleButtons = copyOf('buttons');
+const styleButton = name => styleButtons.querySelector('.' + name);
+for (const b of styleButtons.children) b.disabled = false;
+styleButton('yes').onclick = () => answerStyle(true);
+styleButton('no').onclick = () => answerStyle(false);
+styleButton('undo').onclick = undoStyle;
+
+function forgetStyles() {
+  explore = sitting = pageDrawn = null;
+  screen = 'list';
+  listSeq++;
+  vectorCache.clear();
+  styleStack.replaceChildren();
+  $('styles').replaceChildren();
+}
+// Ritar bara om när innehållet ändrats, så att bilderna inte blinkar och listan inte hoppar.
+function page(key, ...nodes) {
+  const next = JSON.stringify([screen, key]);
+  if (next === pageDrawn) return;
+  const moved = !pageDrawn?.startsWith(`["${screen}"`);
+  pageDrawn = next;
+  $('styles').replaceChildren(...nodes);
+  if (moved) $('styles').scrollTop = 0;
+}
+
+const styleById = id => explore.styles.find(s => s.id === id);
+// Tavlor som inte längre finns hoppas över.
+const exists = p => p.art == null || arts.has(p.art);
+const picturesIn = style => style.pictures.filter(exists);
+const about = p => p.art != null ? arts.get(p.art) : p;
+function stylePicture(p, width) {
+  if (p.art != null) return picture(arts.get(p.art), width, width < 1000 ? 'lazy' : 'eager');
+  return el('img', { src: `stilar/${p.id}${width < 1000 ? '-liten' : ''}.jpg`, alt: `${p.title} av ${p.artist}`, draggable: false });
+}
+
+function openStyles() {
+  forgetStyles();
+  openView('styles');
+  $('back').focus({ preventScroll: true });
+}
+function drawStyles() {
+  if (!explore) screen = 'list';
+  const style = screen === 'list' ? null : styleById(sitting.id);
+  $('title').textContent = style?.name ?? TITLES.styles;
+  $('styles').classList.toggle('deck', screen === 'cards');
+  if (!explore) fetchStyles();
+  else if (screen === 'cards') drawDeck();
+  else if (screen === 'result') drawResult();
+  else drawStyleList();
+}
+async function fetchStyles() {
+  page('hämtar', el('p', { className: 'by', textContent: 'Hämtar stilarna …' }));
+  if (fetching) return;
+  fetching = true;
+  const who = userId;
+  let failed = false;
+  try {
+    const [styles, given] = await Promise.all([api.styles(), api.styleSwipes()]);
+    // En stil utan bilder kvar går inte att utforska.
+    if (who === userId) explore = {
+      styles: styles.filter(s => picturesIn(s).length),
+      given: new Map(given.map(g => [g.picture, { style: g.style, liked: g.liked }])),
+      museum: new Map(styles.flatMap(s => s.pictures.filter(p => p.art == null).map(p => [pictureKey(p), p]))),
+    };
+  } catch (e) {
+    console.error(e);
+    failed = true;
+  }
+  fetching = false;
+  if (view !== 'styles') return;
+  if (!failed) return drawStyles();
+  page('fel', emptyState('Kunde inte hämta stilarna', 'Kolla nätet och försök igen.', button('Försök igen', drawStyles, 'main')));
+}
+
+// Vanliga svar och svar på stilbilder, som motorn vill ha dem.
+function answeredArts() {
+  const found = [...swipes].map(([id, liked]) => ({ id, liked }));
+  for (const [key, g] of explore.given) if (key.startsWith('art:')) found.push({ id: Number(key.slice(4)), liked: g.liked });
+  return found.filter(a => arts.has(a.id));
+}
+function comparisonSamples() {
+  const out = answeredArts().filter(a => vectorCache.get(a.id))
+    .map(a => ({ v: vectorCache.get(a.id), liked: a.liked, artist: arts.get(a.id).artist }));
+  for (const [key, g] of explore.given) {
+    const p = explore.museum.get(key);
+    if (p) out.push({ v: p.v, liked: g.liked, artist: p.artist });
+  }
+  return out;
+}
+async function drawStyleList() {
+  const seq = ++listSeq;
+  const missing = [...new Set(answeredArts().map(a => a.id).filter(id => !vectorCache.has(id)))];
+  let failed = false;
+  if (missing.length) {
+    if (!pageDrawn?.startsWith('["list"')) page('räknar', el('p', { className: 'by', textContent: 'Jämför din smak …' }));
+    try {
+      const rows = await api.vectors(missing);
+      if (seq !== listSeq) return;
+      for (const id of missing) vectorCache.set(id, null);
+      for (const r of rows) vectorCache.set(Number(r.artwork_id), r.v);
+    } catch (e) {
+      console.error(e);
+      failed = true;
+    }
+  }
+  if (seq !== listSeq || view !== 'styles' || screen !== 'list') return;
+  const { near, far } = failed ? { near: [], far: null } : compareStyles(explore.styles, comparisonSamples());
+  const shown = new Set([...near, far]);
+  const rest = explore.styles.filter(s => !shown.has(s.id));
+  const heading = text => el('h2', { className: 'k', textContent: text });
+  const arrow = () => el('i', { textContent: '›', ariaHidden: 'true' });
+  const tileOf = s => {
+    const images = picturesIn(s).slice(0, 3).map(p => Object.assign(stylePicture(p, 400), { alt: '' }));
+    return el('button', { type: 'button', className: 'stil', onclick: () => openStyle(s.id) }, ...images,
+      el('span', { className: 'under' },
+        el('span', {}, el('b', { textContent: s.name }), el('span', { className: 'by', textContent: s.time })), arrow()));
+  };
+  const row = s => el('button', { type: 'button', onclick: () => openStyle(s.id) },
+    el('span', { textContent: s.name }), el('span', { className: 'by', textContent: `${s.time} ›` }));
+  const list = el('div', { className: 'lista' }, ...rest.map(row));
+  const top = failed
+    ? [emptyState('Kunde inte jämföra din smak', 'Kolla nätet och försök igen.', button('Försök igen', drawStyles, 'main'))]
+    : !near.length && !far ? [
+      el('h2', { textContent: 'Vet inte än, prova några stilar' }),
+      el('p', { textContent: 'När du har svarat mer visar vi vilka stilar som liknar din smak.' })]
+    : [
+      ...(near.length ? [heading('Det här liknar din smak mest'), ...near.map(id => tileOf(styleById(id)))] : []),
+      ...(far ? [heading('Längst från din smak'), tileOf(styleById(far))] : []),
+      heading('Alla stilar')];
+  page([near, far, failed, [...near, far].filter(Boolean).map(id => picturesIn(styleById(id)).slice(0, 3).map(pictureKey))], ...top, list);
+}
+
+// Är allt i stilen redan besvarat visas resultatet för hela stilen.
+function openStyle(id) {
+  const style = styleById(id), all = picturesIn(style);
+  const left = nextPictures({ ...style, pictures: all }, explore.given);
+  const pictures = left.length ? left : all;
+  sitting = { id, pictures, done: left.length ? 0 : pictures.length };
+  screen = left.length ? 'cards' : 'result';
+  drawStyles();
+  $('back').focus({ preventScroll: true });
+}
+function styleCard(p, top) {
+  const { title, artist } = about(p);
+  const c = cardShell(top, el('figure', {}, stylePicture(p, 1000),
+    el('div', { className: 'name caption' }, el('span', { textContent: title }), el('span', { className: 'by', textContent: artist }))));
+  c.dataset.picture = pictureKey(p);
+  if (top) drag(c, () => {}, answerStyle); else c.inert = true;
+  return c;
+}
+function drawDeck() {
+  sitting.pictures = sitting.pictures.filter((p, i) => i < sitting.done || exists(p));
+  const { pictures, done } = sitting;
+  if (done >= pictures.length) {
+    screen = 'result';
+    return drawStyles();
+  }
+  if ($('styles').firstChild !== styleStack) {
+    $('styles').replaceChildren(styleStack, styleMeter, styleButtons);
+    pageDrawn = null;
+  }
+  const now = [pictures[done + 1], pictures[done]].filter(Boolean);
+  // Samma kort ritas inte om, så att ett drag inte avbryts när allt läses om i bakgrunden.
+  if ([...styleStack.children].map(c => c.dataset.picture).join() !== now.map(pictureKey).join())
+    styleStack.replaceChildren(...now.map(p => styleCard(p, p === pictures[done])));
+  drawMeter(styleMeter, done, pictures.length);
+  styleButton('undo').disabled = !done;
+}
+async function answerStyle(liked) {
+  if (busy || view !== 'styles' || screen !== 'cards') return;
+  const c = styleStack.querySelector('.top');
+  if (!c) return;
+  busy = true;
+  const now = sitting, key = pictureKey(now.pictures[now.done]);
+  const gone = flyOff(c, liked);
+  try {
+    await Promise.all([api.styleSwipe(key, now.id, liked), gone]);
+    explore?.given.set(key, { style: now.id, liked });
+    now.done++;
+  } catch {
+    toast('Kunde inte spara. Kolla nätet och försök igen.');
+    // Kortet har flugit iväg, så det ritas på nytt.
+    styleStack.replaceChildren();
+  }
+  busy = false;
+  if (view === 'styles') drawStyles();
+}
+async function undoStyle() {
+  if (busy || !sitting?.done) return;
+  busy = true;
+  const now = sitting, key = pictureKey(now.pictures[now.done - 1]);
+  try {
+    await api.undoStyleSwipe(key);
+    explore?.given.delete(key);
+    now.done--;
+  } catch { toast('Kunde inte ångra. Försök igen.'); }
+  busy = false;
+  if (view === 'styles') drawStyles();
+}
+function drawResult() {
+  const style = styleById(sitting.id);
+  const rows = sitting.pictures.slice(0, sitting.done).filter(p => exists(p) && explore.given.has(pictureKey(p)))
+    .map(p => ({ p, liked: explore.given.get(pictureKey(p)).liked }));
+  const sentence = described(rows.map(r => ({ art: r.p.art != null ? arts.get(r.p.art) : r.p, liked: r.liked })));
+  const left = picturesIn(style).filter(p => !explore.given.has(pictureKey(p))).length;
+  const group = (name, liked, className) => {
+    const list = rows.filter(r => r.liked === liked);
+    return list.length ? [el('h2', { className: 'k', textContent: name }),
+      el('div', { className }, ...list.map(r => Object.assign(stylePicture(r.p, 400), { alt: about(r.p).title })))] : [];
+  };
+  page([style.id, rows.map(r => [pictureKey(r.p), r.liked]), left],
+    el('h2', { textContent: `Du gillade ${rows.filter(r => r.liked).length} av ${rows.length}` }),
+    ...(sentence ? [el('p', { textContent: sentence })] : []),
+    ...group('Ja', true, 'svar'), ...group('Nej', false, 'svar nej'),
+    ...(left ? [button(`${Math.min(10, left)} till`, () => openStyle(style.id), 'main')] : []),
+    button('Välj en annan stil', toStyleList));
+}
+function toStyleList() {
+  screen = 'list';
+  sitting = null;
+  drawStyles();
+  $('back').focus({ preventScroll: true });
+}
+// Pilen i rubrikraden går från en stil till listan, och från listan till Smak.
+function back() {
+  if (screen === 'list') openFrom('taste');
+  else toStyleList();
 }
 
 const ios = /iPhone|iPad/.test(navigator.userAgent);
@@ -1089,16 +1342,21 @@ async function checkVersion() {
   } catch { /* inget nät: prova nästa gång */ }
 }
 
-const TITLES = { swipe: 'Swipea', liked: 'Gillade', matches: 'Matcher', history: 'Historik', taste: 'Smak', more: 'Inställningar', profile: 'Profil' };
+const TITLES = { swipe: 'Swipea', liked: 'Gillade', matches: 'Matcher', history: 'Historik', taste: 'Smak', more: 'Inställningar', profile: 'Profil', styles: 'Utforska smak' };
 function show(v) {
   // Byter man vy stängs listan, men inte när samma vy ritas om i bakgrunden.
   if (v !== view) menuOpen = false;
   view = v;
   const own = PROFILE.includes(v);
-  document.querySelectorAll('[data-view]').forEach(b => markCurrent(b, b.dataset.view === v));
+  // Utforska smak hör till Smak i menyn.
+  document.querySelectorAll('[data-view]').forEach(b => markCurrent(b, b.dataset.view === (v === 'styles' ? 'taste' : v)));
   // Profil längst ner är markerad även på sidorna man når därifrån.
   if (own) markCurrent($('profile'), true);
-  $('menu-open').hidden = !own;
+  // I Utforska smak ligger en pil tillbaka där menyknappen annars är.
+  $('menu-open').hidden = !own || v === 'styles';
+  $('back').hidden = $('styles').hidden = v !== 'styles';
+  $('top').classList.toggle('styling', v === 'styles');
+  if (v !== 'styles') styleStack.replaceChildren();
   $('title').textContent = TITLES[v];
   // På datorn har Swipea ingen rubrik, så att tavlan blir så stor som möjligt.
   $('top').classList.toggle('swiping', v === 'swipe');
@@ -1111,6 +1369,7 @@ function show(v) {
   if (v === 'more') drawMore();
   else if (v === 'taste') drawTaste();
   else if (v === 'profile') drawOwn();
+  else if (v === 'styles') drawStyles();
   else if (v !== 'swipe') {
     drawList();
     // Bara matchningarna ritas om: under Gillade ska ändrade rutor ligga kvar.
@@ -1125,7 +1384,7 @@ function openView(v) {
 }
 
 // Sidorna om en själv. De nås från profilsidan och från en låda från vänster, som på dator alltid ligger framme.
-const PROFILE = ['liked', 'history', 'taste', 'more'];
+const PROFILE = ['liked', 'history', 'taste', 'styles', 'more'];
 let drawerOpen = false, drawerOpener = null;
 const wide = matchMedia('(min-width: 700px)');
 const markCurrent = (b, on) => on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
@@ -1151,9 +1410,9 @@ function closeDrawer(focus = drawerOpener) {
 }
 
 // Vågrätt drag flyttar lådan med fingret. Ett lodrätt drag rullar sidan som vanligt.
-const SURFACES = '#swipe, #list, #taste, #more, #own, #drawer, #shade';
+const SURFACES = '#swipe, #list, #taste, #styles, #more, #own, #drawer, #shade';
 // Kortets drag frågar samma sak, så att ett drag aldrig både flyttar lådan och svarar.
-const pullFrom = e => !wide.matches && canPull(view, e.clientX, drawerOpen);
+const pullFrom = e => !wide.matches && canPull(view === 'styles' && screen === 'cards' ? 'swipe' : view, e.clientX, drawerOpen);
 let pull = null, pulled = false;
 function movePull(p) {
   $('drawer').style.transition = $('shade').style.transition = p === null ? '' : 'none';
@@ -1201,6 +1460,8 @@ async function load() {
   names = new Map(members.map(x => [x.user_id, x.name || 'någon utan namn']));
   drawAccount(user);
   if (userId !== user?.id) {
+    // Inget av den förra personens svar eller jämförelse får ligga kvar.
+    forgetStyles();
     userId = user?.id;
     round = readRounds();
     chosen = readChosen();
@@ -1267,6 +1528,7 @@ document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => {
   closeDrawer($('menu-open').hidden ? $('profile') : $('menu-open'));
 }; });
 $('own-more').onclick = () => openFrom('more');
+$('back').onclick = back;
 for (const b of $('own-tabs').children) b.onclick = () => { ownTab = b.dataset.own; drawOwn(); };
 $('menu-open').onclick = () => openDrawer($('menu-open'));
 $('shade').onclick = () => closeDrawer();
@@ -1378,10 +1640,11 @@ addEventListener('keydown', e => {
     inChooser('.arrow')?.focus();
     return;
   }
-  if (view !== 'swipe' || drawerOpen || $('app').hidden || document.querySelector('dialog[open]') || e.target.closest('input, select') || e.repeat) return;
+  const respond = view === 'swipe' ? decide : view === 'styles' && screen === 'cards' ? answerStyle : null;
+  if (!respond || drawerOpen || $('app').hidden || document.querySelector('dialog[open]') || e.target.closest('input, select') || e.repeat) return;
   if (e.key === 'Escape') $('stack').querySelector('.top.open')?.close();
-  if (e.key === 'ArrowRight') decide(true);
-  if (e.key === 'ArrowLeft') decide(false);
+  if (e.key === 'ArrowRight') respond(true);
+  if (e.key === 'ArrowLeft') respond(false);
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;

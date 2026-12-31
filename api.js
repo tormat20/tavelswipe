@@ -1,9 +1,16 @@
-import { CATEGORIES } from './categories.js?v=35057868';
+import { CATEGORIES } from './categories.js?v=54467c5f';
 
 const URL_ = 'https://fyhcaqfrfsmwudffaxdx.supabase.co';
 // Den här nyckeln är gjord för att ligga öppet; databasens regler styr vad en inloggad person når.
 const KEY = 'sb_publishable_ndVM1YzYkOM9Ln49YatgvA_OSUcCK1w';
 const FN = URL_ + '/functions/v1/ingest';
+// Stilarna ligger bredvid appen och får samma ?v som filen själv, annars visar telefonen gamla data.
+async function fetchStyles() {
+  const version = new URL(import.meta.url).searchParams.get('v');
+  const r = await fetch('stilar/stilar.json' + (version ? `?v=${version}` : ''));
+  if (!r.ok) throw new Error('stilar ' + r.status);
+  return r.json();
+}
 const demo = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('demo');
 
 function real() {
@@ -36,6 +43,17 @@ function real() {
     scores: async () => ok(await sb.from('model_scores').select('day,likes,passes,profile,encoder,diff_low,diff_high').order('day', { ascending: false }).limit(1))[0] ?? null,
     swipes: () => all(() => sb.from('swipes').select('artwork_id,liked,reasons,created_at').order('created_at').order('artwork_id')),
     groupMatches: () => all(() => sb.rpc('group_matches').order('group_id').order('artwork_id')),
+    styles: fetchStyles,
+    // Bildvektorerna för de tavlor man har svarat på.
+    vectors: async ids => {
+      const out = [];
+      for (let i = 0; i < ids.length; i += 200) out.push(...ok(await sb.from('vectors').select('artwork_id,v').in('artwork_id', ids.slice(i, i + 200))));
+      return out;
+    },
+    // Svaren på stilbilder ligger för sig och rör aldrig swipes.
+    styleSwipes: () => all(() => sb.from('style_swipes').select('picture,style,liked,created_at').order('created_at').order('picture')),
+    styleSwipe: async (picture, style, liked) => { ok(await sb.from('style_swipes').upsert({ picture, style, liked, created_at: new Date().toISOString() })); },
+    undoStyleSwipe: async picture => { ok(await sb.from('style_swipes').delete().eq('picture', picture)); },
     lastRun: async () => ok(await sb.from('runs').select('ran_at,ok,available,added').order('id', { ascending: false }).limit(1))[0],
     swipe: async (artwork_id, liked, control) => { ok(await sb.from('swipes').upsert({ artwork_id, liked, control, reasons: [], created_at: new Date().toISOString() })); },
     // Ett ändrat svar behåller sin tid, så att historiken och kontrollsvaren stämmer.
@@ -59,9 +77,18 @@ function invented(a) {
   return { ...a, subjects: a.subjects ?? [pick('subject', a.id)], materials: a.materials ?? [pick('material', a.id % 7)] };
 }
 
+// En påhittad men fast bildvektor ur id, i samma form som de riktiga.
+function inventedVector(id) {
+  let x = (id * 2654435761) >>> 0 || 1;
+  return btoa(String.fromCharCode(...Array.from({ length: 768 }, () => {
+    x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0;
+    return x & 255;
+  })));
+}
+
 // Bara för att prova sidan lokalt, utan konto: http://localhost:4173/?demo
 function fake() {
-  const sw = new Map();
+  const sw = new Map(), styleSw = new Map();
   // ?demo&ensam visar en person som inte är ihopkopplad med någon.
   const alone = new URLSearchParams(location.search).has('ensam');
   const fail = () => { if (window.failNext) { window.failNext = false; throw new Error('demo'); } };
@@ -79,6 +106,21 @@ function fake() {
   return {
     user: async () => ({ id: 'jag' }), signOut: async () => {}, members: async () => people,
     artworks: async () => (await (await fetch('demo.json')).json()).map(invented),
+    // Demotavlornas id står in för tavlorna i databasen, så att alla stilar har bilder.
+    styles: async () => {
+      const [styles, arts] = await Promise.all([fetchStyles(), (await fetch('demo.json')).json()]);
+      let used = 0;
+      return styles.map(s => {
+        if (!s.pictures.some(p => p.art != null)) return s;
+        const pictures = s.pictures.slice(0, arts.length).map((p, i) => ({ art: arts[(used + i) % arts.length].id }));
+        used += pictures.length;
+        return { ...s, pictures };
+      });
+    },
+    vectors: async ids => ids.map(id => ({ artwork_id: id, v: inventedVector(id) })),
+    styleSwipes: async () => [...styleSw].map(([picture, s]) => ({ picture, ...s })),
+    styleSwipe: async (picture, style, liked) => { fail(); styleSw.set(picture, { style, liked }); },
+    undoStyleSwipe: async picture => { fail(); styleSw.delete(picture); },
     groups: async () => mine().map(row),
     setFilter: async (id, value) => { fail(); return row(Object.assign(find(id), value, { changed_by: 'jag', changed_at: new Date().toISOString() })); },
     groupMembers: async () => mine().flatMap(g => g.members.map(user_id => ({ group_id: g.id, user_id }))),
