@@ -1,5 +1,5 @@
 // Kända stilar: rena funktioner för "Utforska smak". Inget nät och ingen DOM. Se docs/smakkarta.md.
-import { TRAITS, traits } from './map.js?v=54467c5f';
+import { TRAITS, traits } from './map.js?v=84b5784e';
 
 const length1 = v => {
   const length = Math.hypot(...v) || 1;

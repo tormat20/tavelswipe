@@ -307,11 +307,13 @@ a { color: var(--navy); text-underline-offset: 3px; }
 
 /* Profilsidan: ett kort med rubrikerna till vänster och en bit av det valda till höger. */
 #own-card {
-  display: grid; grid-template-columns: 104px minmax(0, 1fr); min-height: 470px; background: var(--card); border-radius: 14px; box-shadow: 0 1px 3px #16202b26;
+  display: grid; grid-template-columns: 116px minmax(0, 1fr); min-height: 470px; background: var(--card); border-radius: 14px; box-shadow: 0 1px 3px #16202b26;
 }
 #own-tabs { display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; border-right: 1px solid var(--line); }
-#own-tabs button { padding: 0 8px; min-height: 48px; border: 0; background: none; border-radius: 12px; color: var(--soft); font-size: 15px; text-align: left; white-space: nowrap; }
+#own-tabs button { display: flex; align-items: center; gap: 8px; padding: 0 7px; min-height: 48px; border: 0; background: none; border-radius: 12px; color: var(--soft); font-size: 15px; text-align: left; white-space: nowrap; }
 #own-tabs button[aria-pressed="true"] { color: var(--ink); font-weight: 700; background: rgb(22 50 79 / .14); }
+#own-tabs svg { flex: none; width: 20px; height: 20px; }
+#own-tabs button[aria-pressed="true"] svg { stroke-width: 2.5; }
 #own-panel { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 16px 14px; }
 #own h2 { font-size: 18px; }
 #own li p { display: none; }
@@ -323,6 +325,12 @@ a { color: var(--navy); text-underline-offset: 3px; }
 #own .rad { gap: 10px; padding: 6px 0; border-top: 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 #own .rad img { flex: none; width: 44px; height: 44px; }
 #own .rad span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Telefon: kortet når skärmens nederkant bakom menyraden, som i Swipea. */
+@media (max-width: 699.98px) {
+  #own { padding-bottom: 0; }
+  #own-card { min-height: 100%; border-radius: 14px 14px 0 0; }
+  #own-panel { padding-bottom: calc(var(--under-dock) + 24px); }
+}
 
 #toast {
   position: fixed; left: 50%; top: calc(62px + env(safe-area-inset-top)); translate: -50% 0; background: var(--ink); color: #fff;

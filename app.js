@@ -1,13 +1,13 @@
-import { api } from './api.js?v=54467c5f';
-import { train, rank, trainingOrder } from './taste.js?v=54467c5f';
-import { tasteMap, summary, motifs } from './map.js?v=54467c5f';
-import * as rounds from './rounds.js?v=54467c5f';
-import { isControl } from './control.js?v=54467c5f';
-import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=54467c5f';
-import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=54467c5f';
-import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=54467c5f';
-import { position, settle, canPull } from './drawer.js?v=54467c5f';
-import { compareStyles, described, nextPictures, pictureKey } from './styles.js?v=54467c5f';
+import { api } from './api.js?v=84b5784e';
+import { train, rank, trainingOrder } from './taste.js?v=84b5784e';
+import { tasteMap, summary, motifs } from './map.js?v=84b5784e';
+import * as rounds from './rounds.js?v=84b5784e';
+import { isControl } from './control.js?v=84b5784e';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=84b5784e';
+import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=84b5784e';
+import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=84b5784e';
+import { position, settle, canPull } from './drawer.js?v=84b5784e';
+import { compareStyles, described, nextPictures, pictureKey } from './styles.js?v=84b5784e';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -992,7 +992,8 @@ const OWN = {
   taste: () => {
     const sure = tasteMap(samples()).filter(t => t.confidence >= 0.5).sort((a, b) => Math.abs(b.lean) - Math.abs(a.lean)).slice(0, 5);
     const text = sure.length ? null : notYet();
-    return [[sure, text], 'Din smak', () => [
+    return [[sure, text], 'Smak', () => [
+      button('Utforska smak ›', openStyles, 'main'),
       sure.length ? el('ul', {}, ...sure.map(traitRow)) : el('p', { textContent: text }),
       seeAll('Visa hela smaken ›', () => openFrom('taste'))]];
   },
@@ -1066,7 +1067,10 @@ function stylePicture(p, width) {
   return el('img', { src: `stilar/${p.id}${width < 1000 ? '-liten' : ''}.jpg`, alt: `${p.title} av ${p.artist}`, draggable: false });
 }
 
+// Pilen tillbaka leder dit man kom ifrån: profilsidan eller Smak.
+let stylesFrom = 'taste';
 function openStyles() {
+  stylesFrom = view === 'profile' ? 'profile' : 'taste';
   forgetStyles();
   openView('styles');
   $('back').focus({ preventScroll: true });
@@ -1254,10 +1258,12 @@ function toStyleList() {
   drawStyles();
   $('back').focus({ preventScroll: true });
 }
-// Pilen i rubrikraden går från en stil till listan, och från listan till Smak.
+// Pilen i rubrikraden går från en stil till listan, och från listan till sidan man kom ifrån.
 function back() {
-  if (screen === 'list') openFrom('taste');
-  else toStyleList();
+  if (screen !== 'list') return toStyleList();
+  if (stylesFrom === 'taste') return openFrom('taste');
+  openView('profile');
+  $('own-panel').querySelector('.main').focus({ preventScroll: true });
 }
 
 const ios = /iPhone|iPad/.test(navigator.userAgent);
@@ -1529,7 +1535,11 @@ document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => {
 }; });
 $('own-more').onclick = () => openFrom('more');
 $('back').onclick = back;
-for (const b of $('own-tabs').children) b.onclick = () => { ownTab = b.dataset.own; drawOwn(); };
+for (const b of $('own-tabs').children) {
+  // Samma ikoner som i menyn.
+  b.prepend($('drawer').querySelector(`[data-view=${b.dataset.own}] svg`).cloneNode(true));
+  b.onclick = () => { ownTab = b.dataset.own; drawOwn(); };
+}
 $('menu-open').onclick = () => openDrawer($('menu-open'));
 $('shade').onclick = () => closeDrawer();
 wide.addEventListener('change', () => { pull = null; movePull(null); setDrawer(false); });
