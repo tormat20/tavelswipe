@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=1ff07424">
+<link rel="stylesheet" href="style.css?v=b91734da">
 </head>
 <body>
 <p id="loading">Hämtar tavlor …</p>
@@ -92,11 +92,11 @@
 
   <main id="swipe">
     <div id="card-top">
-      <div id="modes" role="group" aria-label="Swipea eller träna">
+      <div id="modes" class="pill" role="group" aria-label="Swipea eller träna">
         <button type="button" id="mode-buy" aria-pressed="false">Swipea</button>
         <button type="button" id="mode-train" aria-pressed="false">Träna</button>
       </div>
-      <button type="button" id="filter-open" class="card-pick" aria-label="Filter" aria-haspopup="dialog" hidden>
+      <button type="button" id="filter-open" class="card-pick" aria-label="Filter" aria-expanded="false" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
         <span>Filter</span>
       </button>
@@ -198,15 +198,6 @@
   </form>
 </dialog>
 
-<dialog id="pick" class="panel" aria-labelledby="pick-title">
-  <div class="head">
-    <h2 id="pick-title" tabindex="-1" autofocus>Vilket filter?</h2>
-    <button type="button" id="pick-close" class="shut" aria-label="Stäng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  </div>
-  <div id="pick-list"></div>
-  <button type="button" id="pick-change">Ändra filtret</button>
-</dialog>
-
 <dialog id="categories" class="panel" aria-labelledby="categories-title">
   <div class="head">
     <h2 id="categories-title" tabindex="-1" autofocus>Vad vill du träna på?</h2>
@@ -258,7 +249,7 @@
 <template id="icon-down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></template>
 <template id="icon-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></template>
 <template id="icon-close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></template>
-<script src="vendor/supabase.js?v=1ff07424"></script>
-<script type="module" src="app.js?v=1ff07424"></script>
+<script src="vendor/supabase.js?v=b91734da"></script>
+<script type="module" src="app.js?v=b91734da"></script>
 </body>
 </html>

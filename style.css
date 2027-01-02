@@ -37,10 +37,7 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
 #title { font-size: 22px; line-height: 44px; white-space: nowrap; }
 #menu-open, #back { flex: none; width: 44px; margin-left: -8px; padding: 0; border: 0; background: none; display: grid; place-content: center; color: var(--soft); }
 /* Bredvid rubriken: filtret i Matcher, och namnet och kugghjulet på profilsidan. */
-#top-choice { flex: 1; max-width: 270px; margin-left: auto; padding-left: 4px; }
-#top-choice .seg { height: 44px; }
-#top-choice .chooser .own { flex-grow: 2.4; }
-#top-choice .filters button { min-height: 40px; padding-block: 0; line-height: 1.15; }
+#top-choice { flex: 1; max-width: 290px; margin-left: auto; }
 /* Ett långt stilnamn får två rader, eller mindre text, i stället för att sticka ut. */
 #top.styling #title { flex: 1; display: flex; align-items: center; min-height: 44px; font-size: clamp(17px, 5.6vw, 22px); line-height: 22px; white-space: normal; overflow-wrap: anywhere; }
 #own-top { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
@@ -116,13 +113,16 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
   position: relative; display: grid; grid-template-rows: minmax(0, 1fr); padding: var(--top) 12px var(--card-gap);
 }
 :is(#stack, .stack) { position: relative; }
-/* Växeln och filtret ligger ovanpå kortet och står stilla när det dras. */
-#card-top { position: absolute; z-index: 3; left: 22px; right: 22px; top: calc(var(--top) + 10px); display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+/* Pillret: växeln i Swipea, och gruppen och Alla i Gillade och Matcher. */
+.pill { display: flex; padding: 3px; background: #d5d9dd; border-radius: 22px; }
+.pill button { border: 0; background: none; border-radius: 19px; min-height: 38px; padding: 0 14px; font-size: 15px; color: var(--soft); white-space: nowrap; }
+.pill button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 650; box-shadow: 0 1px 3px #16202b40; }
+.pill .count { font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
+/* Växeln och filtret ligger ovanpå kortet och står stilla när det dras. Listan under ikonen går över svarsknapparna. */
+#card-top { position: absolute; z-index: 4; left: 22px; right: 22px; top: calc(var(--top) + 10px); display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
 #card-top > * { pointer-events: auto; }
-#modes { flex: none; display: flex; padding: 3px; background: var(--wall); border-radius: 22px; }
-#modes button { border: 0; background: none; border-radius: 19px; min-height: 38px; padding: 0 14px; font-size: 15px; color: var(--soft); white-space: nowrap; }
-#modes button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 650; box-shadow: 0 1px 3px #16202b40; }
-#modes .count { font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
+/* På datorn ligger växeln på det vita kortet. */
+#modes { flex: none; background: var(--wall); }
 .card-pick { display: flex; align-items: center; gap: 6px; margin-left: auto; padding: 0 4px; border: 0; background: none; color: var(--soft); font-size: 15px; }
 .card-pick svg { flex: none; width: 18px; height: 18px; }
 .card-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -135,15 +135,19 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
   .card-pick span { display: none; }
   .card-pick svg { width: 22px; height: 22px; }
   .card-pick.on { background: var(--navy); color: #fff; }
+  /* Ikonen i Gillade och Matcher ligger lika långt från kanten som i Swipea. */
+  .chooser { margin-right: -4px; }
 }
 @media (max-width: 374.98px) {
   #card-top { right: 6px; gap: 2px; }
-  #modes button { padding: 0 7px; }
+  .chooser { margin-right: -6px; gap: 2px; }
+  .pill button { padding: 0 7px; }
 }
 /* Ett brett typsnitt och en fyrsiffrig siffra ska också få plats bredvid rubriken. */
 @media (max-width: 345px) {
-  #modes button { padding: 0 5px; font-size: 13px; }
-  #modes .count { font-size: 12px; }
+  .pill button { padding: 0 5px; font-size: 13px; }
+  .pill .count { font-size: 12px; }
+  .chooser .count { display: none; }
 }
 :is(#round, .round) { position: absolute; z-index: 3; left: 26px; right: 26px; bottom: calc(var(--buttons-bottom) + 70px); display: flex; align-items: center; gap: 8px; height: 20px; font-size: 12px; line-height: 20px; color: var(--soft); font-variant-numeric: tabular-nums; pointer-events: none; }
 :is(#round, .round) span { white-space: nowrap; }
@@ -215,21 +219,28 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .tile .answer, .examples .answer { right: 0; bottom: 0; }
 .filters button { flex: 1 1 0; display: grid; place-content: center; justify-items: center; padding: 4px 2px; min-height: 48px; line-height: 1.25; }
 .filters .count { font-size: 13px; font-weight: 400; color: var(--soft); }
-/* Gillade och Matcher: filtrets namn med pil, och Alla. */
-.chooser { position: relative; max-width: 520px; }
-.chooser .own { flex: 1.7 1 0; display: flex; border-radius: 10px; }
-.chooser .own.on { background: var(--card); box-shadow: 0 1px 3px #16202b40; }
-.chooser .own button { background: none; box-shadow: none; grid-template-columns: minmax(0, 1fr); }
-.chooser .own span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.chooser .own .arrow { flex: none; width: 40px; padding: 0; justify-items: center; border-left: 1px solid var(--line); border-radius: 0 10px 10px 0; }
-.arrow svg { width: 18px; height: 18px; }
+/* Gillade och Matcher: pillret med gruppens namn och Alla, och ikonen till höger. */
+.chooser { position: relative; display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.chooser .pill button { flex: none; display: flex; align-items: center; justify-content: center; gap: 3px; }
+/* Smalare luft än i växeln, så att gruppens namn får plats bredvid rubriken. */
+@media (min-width: 346px) { .chooser .pill button { padding: 0 8px; } }
+/* Bara gruppens namn kortas. */
+.chooser .pill button[data-filter="in"] { flex: 0 1 auto; }
+.chooser .pill button span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.chooser .pill .count { flex: none; }
+/* Pilen säger att ett tryck till öppnar listan. Den tar plats även när Alla är valt, så att inget flyttar sig. */
+.chooser .pill svg { flex: none; width: 14px; height: 14px; margin-right: -4px; stroke-width: 2.4; }
+.chooser .pill [aria-pressed="false"] svg { visibility: hidden; }
+.chooser .filter-button { flex: none; justify-content: center; width: 44px; margin: 0; padding: 0; border-radius: 12px; }
+.chooser .filter-button svg { width: 22px; height: 22px; }
 .chooser + .grid, .chooser + .empty { margin-top: 12px; }
-.menu { position: absolute; z-index: 2; top: calc(100% + 6px); left: 0; width: min(340px, 100%); padding: 6px; background: var(--card); border-radius: 14px; box-shadow: 0 1px 3px #16202b30, 0 12px 34px #16202b40; }
-/* I rubrikraden rullar inget, så listan rullar själv och slutar ovanför raden längst ner. */
-#top .menu {
-  z-index: 3; left: auto; right: 0; width: min(340px, 100vw - 24px); overflow-y: auto; overscroll-behavior: contain;
+/* Listan hänger under ikonen, rullar själv och slutar ovanför raden längst ner. */
+.menu {
+  position: absolute; z-index: 5; top: calc(100% + 6px); right: 0; width: min(340px, 100vw - 24px); padding: 6px; overflow-y: auto; overscroll-behavior: contain;
   max-height: calc(100dvh - env(safe-area-inset-top) - var(--under-dock) - 64px);
+  background: var(--card); border-radius: 14px; box-shadow: 0 1px 3px #16202b30, 0 12px 34px #16202b40;
 }
+#list .menu { max-height: calc(100dvh - env(safe-area-inset-top) - var(--under-dock) - 120px); }
 .menu .choice { border-top: 0; }
 .menu hr { margin: 4px 8px; border: 0; border-top: 1px solid var(--line); }
 .menu .change { width: 100%; padding-left: 38px; border: 0; text-align: left; }
@@ -384,7 +395,11 @@ a { color: var(--navy); text-underline-offset: 3px; }
   .card, #stack .empty { border-radius: 14px; }
   #list, #taste, #more, #own { padding: 12px 24px 24px; scroll-padding-bottom: 0; }
   #top-choice { max-width: 360px; margin-left: 12px; }
-  #top .menu { left: 0; right: auto; max-height: calc(100dvh - 90px); }
+  /* Här finns plats, så pillret ligger intill rubriken. */
+  .chooser { width: fit-content; max-width: 100%; }
+  .chooser .menu { left: 0; right: auto; }
+  .menu { max-height: calc(100dvh - 90px); }
+  #list .menu { max-height: calc(100dvh - 130px); }
   #own-card { grid-template-columns: 150px minmax(0, 1fr); }
   #own .pics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #list > * { max-width: 1040px; }
@@ -442,9 +457,6 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .panel .actions button { flex: 1; }
 #filter-changed { font-size: 14px; text-align: center; }
 @media (min-width: 700px) { .panel { width: 420px; margin: auto; border-radius: 16px; } }
-
-/* "Vilket filter?" */
-#pick[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 
 /* Arket med kategorier: listan rullar, rubriken och knapparna ligger kvar. */
 #categories { overflow: hidden; }

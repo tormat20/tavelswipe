@@ -1,13 +1,13 @@
-import { api } from './api.js?v=1ff07424';
-import { train, rank, trainingOrder } from './taste.js?v=1ff07424';
-import { tasteMap, sortWords, summary, motifs, examples } from './map.js?v=1ff07424';
-import * as rounds from './rounds.js?v=1ff07424';
-import { isControl } from './control.js?v=1ff07424';
-import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=1ff07424';
-import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=1ff07424';
-import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=1ff07424';
-import { position, settle, canPull } from './drawer.js?v=1ff07424';
-import { compareStyles, described, nextPictures, pictureKey } from './styles.js?v=1ff07424';
+import { api } from './api.js?v=b91734da';
+import { train, rank, trainingOrder } from './taste.js?v=b91734da';
+import { tasteMap, sortWords, summary, motifs, examples } from './map.js?v=b91734da';
+import * as rounds from './rounds.js?v=b91734da';
+import { isControl } from './control.js?v=b91734da';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=b91734da';
+import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=b91734da';
+import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=b91734da';
+import { position, settle, canPull } from './drawer.js?v=b91734da';
+import { compareStyles, described, nextPictures, pictureKey } from './styles.js?v=b91734da';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -38,7 +38,7 @@ let groups = [], crew = new Map(), everyGroup = [], savedGroup = null;
 let mode = null, round = null, userId = null, answeredIn = new Map();
 let myName = '', saving = 0;
 const tab = { liked: 'in', matches: 'in', history: 'all' };
-// Listan med filter under pilen i Gillade och Matcher.
+// Listan med filter under ikonen i Swipea, Gillade och Matcher.
 let menuOpen = false;
 // chosen: valda kategorier i Träna. handpicked: kort som visats med ett val, de räknas aldrig som mätning.
 let chosen = {}, choiceAtOpen = '';
@@ -237,8 +237,9 @@ function emptyTrain() {
 }
 function drawStack() {
   const stack = $('stack');
-  drawGroupBits();
   $('filter-open').hidden = mode !== 'buy';
+  // Efter hidden: försvinner ikonen stängs listan.
+  drawGroupBits();
   $('category-open').hidden = mode !== 'train';
   $('category-open').classList.toggle('on', hasChoice());
   $('category-open').ariaLabel = `Välj kategorier: ${label(chosen)}`;
@@ -397,7 +398,7 @@ function tile(a) {
 }
 
 // Samma gräns överallt: det som ryms i filtret (fits).
-// Gillade och Matcher har dessutom filtrets namn och pilen till vänster om Alla.
+// Gillade och Matcher har dessutom filtrets namn till vänster om Alla, och ikonen till höger.
 const CHOICES = {
   liked: [['all', 'Alla']],
   matches: [['all', 'Alla']],
@@ -427,8 +428,8 @@ function listed(v, key) {
     : ([id, liked]) => liked && (!matched || matched.has(id)) && (key === 'all' || fits(viewed(v), arts.get(id)));
   return answers.filter(keep).map(([id]) => arts.get(id));
 }
-// Väljaren med filtret ligger i rubrikraden i Matcher och överst i listan annars.
-const chooserRoots = () => [$('top-choice'), $('list')];
+// Väljaren med filtret ligger på kortet i Swipea, i rubrikraden i Matcher och överst i listan annars.
+const chooserRoots = () => [$('card-top'), $('top-choice'), $('list')];
 const inChooser = selector => $('top-choice').querySelector(selector) ?? $('list').querySelector(selector);
 // Antalen kan ändras medan rutorna ligger kvar.
 function countFilters() {
@@ -473,27 +474,29 @@ function fillList() {
   const next = JSON.stringify([v, key, filterKey(g), g.name, shared().length > 0, intro, empty, list.map(shows)]);
   if (next === drawn) return countFilters();
 
+  const pill = v !== 'history';
   const choiceButton = ([k, text]) => {
+    // Gruppens namn öppnar listan när det redan är valt. Pilen visar det.
+    const opens = pill && k === 'in';
     const b = el('button', { type: 'button', onclick: () => {
+      if (opens && tab[v] === k) return toggleMenu();
       tab[v] = k;
       drawList();
       inChooser(`[data-filter="${k}"]`).focus();
-    } }, el('span', { textContent: text }), el('span', { className: 'count' }));
+    } }, el('span', { textContent: text }), el('span', { className: 'count' }), opens ? icon('icon-down') : null);
     b.dataset.filter = k;
     b.setAttribute('aria-pressed', k === key);
     return b;
   };
-  const choice = el('div', { className: 'seg filters', role: 'group', ariaLabel: 'Visa' }, ...CHOICES[v].map(choiceButton));
+  const choice = el('div', { className: pill ? 'pill' : 'seg filters', role: 'group', ariaLabel: 'Visa' },
+    ...(pill ? [['in', g.name], ...CHOICES[v]] : CHOICES[v]).map(choiceButton));
   let top = choice;
-  if (v !== 'history') {
-    const arrow = el('button', { type: 'button', className: 'arrow', ariaLabel: 'Välj filter', onclick: () => {
-      menuOpen = !menuOpen;
-      drawMenu();
-    } }, icon('icon-down'));
-    arrow.dataset.menu = 'arrow';
-    choice.prepend(el('div', { className: key === 'in' ? 'own on' : 'own' }, choiceButton(['in', g.name]), arrow));
-    // Listan under pilen ligger utanför växeln, så att den inte ärver dess knappstil.
-    top = el('div', { className: 'chooser' }, choice);
+  if (pill) {
+    const filter = el('button', { type: 'button', className: 'card-pick filter-button', ariaLabel: 'Filter', onclick: toggleMenu },
+      $('filter-open').querySelector('svg').cloneNode(true));
+    filter.dataset.menu = 'filter';
+    // Listan under ikonen ligger utanför pillret, så att den inte ärver dess knappstil.
+    top = el('div', { className: 'chooser' }, choice, filter);
   }
   const lead = intro && el('p', { className: 'lead', textContent: intro });
   const grid = el('div', { className: 'grid' });
@@ -512,7 +515,7 @@ function fillList() {
   drawn = next;
   countFilters();
 }
-// Rader med bock på den valda: i "Vilket filter?" och under pilen.
+// Rader med bock på den valda, i listan under ikonen.
 const groupRows = (list, selected, pick) => list.map(g => {
   const b = el('button', { type: 'button', className: 'choice', onclick: () => pick(g.id) },
     icon('icon-check'), el('b', { textContent: g.name }), el('span', { textContent: describe(g) }));
@@ -520,26 +523,35 @@ const groupRows = (list, selected, pick) => list.map(g => {
   b.dataset.group = g.id;
   return b;
 });
+// Det som öppnar listan: ikonen, och gruppens namn när det är valt.
+const OPENERS = '#filter-open, .filter-button, .pill [data-filter="in"][aria-pressed="true"]';
+// Ikonen i den vy som visas. Listan hänger under den.
+const filterButton = () => view === 'swipe' ? $('filter-open') : inChooser('.filter-button');
 function drawMenu() {
-  const box = inChooser('.chooser');
-  if (!box) return;
-  box.querySelector('.menu')?.remove();
-  const arrow = box.querySelector('.arrow');
-  arrow.setAttribute('aria-expanded', menuOpen);
+  document.querySelector('.menu')?.remove();
+  const opener = filterButton();
+  if (!opener || opener.hidden) menuOpen = false;
+  for (const b of document.querySelectorAll(OPENERS)) b.setAttribute('aria-expanded', menuOpen && opener.parentElement.contains(b));
   if (!menuOpen) return;
   const change = button('Ändra filtret', () => {
     closeMenu();
-    openFilter(viewed(), arrow);
+    openFilter(viewed(), opener);
   }, 'change');
   change.dataset.menu = 'change';
-  box.append(el('div', { className: 'menu' },
+  opener.parentElement.append(el('div', { className: 'menu' },
     ...groupRows(view === 'matches' ? shared() : ordered(groups), viewed().id, id => {
-      tab[view] = 'in';
+      const listed = view in CHOICES;
+      if (listed) tab[view] = 'in';
       closeMenu();
       selectGroup(id);
+      if (!listed) return filterButton().focus();
       drawList();
       inChooser('[data-filter="in"]').focus();
     }), el('hr'), change));
+}
+function toggleMenu() {
+  menuOpen = !menuOpen;
+  drawMenu();
 }
 function closeMenu() {
   menuOpen = false;
@@ -569,7 +581,6 @@ function selectGroup(id) {
   setGroup(groups.find(g => g.id === id));
 }
 function drawGroupBits() {
-  if ($('pick').open) drawPick();
   if (menuOpen) keepFocus(chooserRoots(), drawMenu);
   const invited = everyGroup.filter(g => g.invited && !g.joined);
   $('invite').hidden = $('n-profile').hidden = $('n-more').hidden = $('n-own').hidden = !invited.length;
@@ -586,11 +597,6 @@ function applyGroups([list, members, all]) {
 // De andra i en grupp, vid namn.
 const othersIn = id => (crew.get(id) ?? []).filter(x => x !== userId).map(x => names.get(x) || 'någon utan namn')
   .sort((a, b) => a.localeCompare(b, 'sv'));
-// Dialogen "Vilket filter?" i Swipea. Valet av filter är valet av grupp.
-function drawPick() {
-  keepFocus($('pick-list'), () => $('pick-list').replaceChildren(
-    ...groupRows(ordered(groups), group.id, id => { selectGroup(id); $('pick').close(); })));
-}
 // Kortet byts aldrig ut mitt under ett drag eller medan något sparas. Svaren rörs inte.
 function redrawFilter() {
   clearTimeout(redrawTimer);
@@ -1480,7 +1486,7 @@ const TITLES = { swipe: 'Swipea', liked: 'Gillade', matches: 'Matcher', history:
 function show(v) {
   // Byter man vy stängs listan, men inte när samma vy ritas om i bakgrunden.
   const stays = v === view;
-  if (!stays) menuOpen = false;
+  if (!stays) closeMenu();
   view = v;
   const own = PROFILE.includes(v);
   // Utforska smak hör till Smak i menyn.
@@ -1559,7 +1565,7 @@ function movePull(p) {
 function startPull(e) {
   pulled = false;
   if (!pullFrom(e) || e.button || !e.isPrimary || document.querySelector('dialog[open]')
-    || e.target.closest('input, select') || !e.target.closest(SURFACES)) return;
+    || e.target.closest('input, select, .menu') || !e.target.closest(SURFACES)) return;
   pull = { x: e.clientX, y: e.clientY, t: e.timeStamp, dx: 0 };
 }
 function duringPull(e) {
@@ -1689,11 +1695,24 @@ $('app').addEventListener('click', e => {
   e.preventDefault();
   e.stopPropagation();
 }, true);
-// Ett tryck bredvid listan stänger den, utan att en tavla under trycket öppnas.
+// Ett tryck bredvid listan stänger den, utan att en tavla under trycket öppnas. I Swipea gör trycket inget annat.
+const besideMenu = e => menuOpen && !e.target.closest(`.menu, ${OPENERS}`);
+const onCard = e => view === 'swipe' && e.target.closest('#swipe');
+// Kortet får inte heller se fingret, så att det inte flyttas eller svarar.
+// Ett drag med musen som börjar på listan och slutar bredvid stänger den inte.
+let fromMenu = false;
+$('app').addEventListener('pointerdown', e => {
+  fromMenu = !!e.target.closest('.menu');
+  if (besideMenu(e) && onCard(e)) e.stopPropagation();
+}, true);
 $('app').addEventListener('click', e => {
-  if (!menuOpen || e.target.closest('.menu, .arrow')) return;
+  if (!besideMenu(e) || e.detail && fromMenu) return;
+  const opener = filterButton(), swallow = onCard(e);
   closeMenu();
-  if (e.target.closest('a')) e.preventDefault();
+  if (swallow) e.stopPropagation();
+  if (swallow || e.target.closest('a')) e.preventDefault();
+  // En annan knapp behåller fokus och gör sitt.
+  if (swallow || !e.target.closest('button, input')) opener?.focus({ preventScroll: true });
 }, true);
 // Webbläsarens eget dra-och-släpp (länk, bild, markerad text) tar draget ifrån appen. Textfält får ha kvar det.
 $('app').addEventListener('dragstart', e => {
@@ -1706,18 +1725,7 @@ $('mode-train').onclick = () => setMode('train');
 $('yes').onclick = () => decide(true);
 $('no').onclick = () => decide(false);
 $('undo').onclick = undo;
-$('filter-open').onclick = () => { $('pick').showModal(); drawPick(); };
-$('pick-close').onclick = () => $('pick').close();
-$('pick-change').onclick = () => {
-  $('pick').close();
-  openFilter(group, $('filter-open'));
-};
-$('pick').onclose = () => {
-  // Stängs den för att filterpanelen öppnas ska fokus stanna där.
-  if ($('filter').open) return;
-  document.body.append($('toast'));
-  $('filter-open').focus();
-};
+$('filter-open').onclick = toggleMenu;
 $('needed-less').onclick = () => stepNeeded(-1);
 $('needed-more').onclick = () => stepNeeded(1);
 $('group-new').onclick = openCreate;
@@ -1737,8 +1745,7 @@ $('filter-cancel').onclick = () => $('filter').close();
 $('filter').onclose = () => {
   document.body.append($('toast'));
   // Raden kan ha ritats om, så den letas upp på nytt.
-  const again = view === 'swipe' ? $('filter-open') : view === 'more' ? $('filter-list').querySelector(`[data-group="${editing}"]`)
-    : inChooser('.arrow');
+  const again = view === 'more' ? $('filter-list').querySelector(`[data-group="${editing}"]`) : filterButton();
   (filterOpener?.isConnected && filterOpener.checkVisibility() ? filterOpener : again)?.focus();
 };
 $('category-open').onclick = openCategories;
@@ -1785,11 +1792,11 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape' && drawerOpen) return closeDrawer();
   if (e.key === 'Escape' && menuOpen) {
     closeMenu();
-    inChooser('.arrow')?.focus();
+    filterButton()?.focus();
     return;
   }
   const respond = view === 'swipe' ? decide : view === 'styles' && screen === 'cards' ? answerStyle : null;
-  if (!respond || drawerOpen || $('app').hidden || document.querySelector('dialog[open]') || e.target.closest('input, select') || e.repeat) return;
+  if (!respond || drawerOpen || menuOpen || $('app').hidden || document.querySelector('dialog[open]') || e.target.closest('input, select') || e.repeat) return;
   if (e.key === 'Escape') $('stack').querySelector('.top.open')?.close();
   if (e.key === 'ArrowRight') respond(true);
   if (e.key === 'ArrowLeft') respond(false);
