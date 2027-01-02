@@ -1,5 +1,5 @@
 // Smakkartans motor: rena funktioner som gör swipes till en karta. Se docs/smakkarta.md.
-import { WORDS } from './ord.js?v=26b65991';
+import { WORDS } from './ord.js?v=1ff07424';
 
 // Bildvektorn: int8 i base64, ut med längden 1. Vanliga slingor, för de körs för varje svar.
 export function decode(text) {
@@ -197,9 +197,20 @@ export function motifs(samples) {
   });
 }
 
+// Gränserna för hur säkert ett ord är. Ordens confidence är (z - 1) / 4, så 0.5 är z = 3 och 0.25 är z = 2.
+const SURE = 0.5, MAYBE = 0.25;
+const strongest = (a, b) => Math.abs(b.lean) - Math.abs(a.lean) || b.confidence - a.confidence;
+
+// Delar kartan i säkra ord, Kanske-ord och resten. De två första starkast först, resten i kartans ordning.
+export function sortWords(map) {
+  return { sure: map.filter(t => t.confidence >= SURE).sort(strongest),
+    maybe: map.filter(t => t.confidence >= MAYBE && t.confidence < SURE).sort(strongest),
+    unknown: map.filter(t => !(t.confidence >= MAYBE)) };
+}
+
 export function summary(map) {
-  return map.filter(t => t.confidence >= 0.5 && t.lean && !(t.lean < 0 && ABSENT.includes(t.id)))
-    .sort((a, b) => Math.abs(b.lean) - Math.abs(a.lean) || b.confidence - a.confidence)
+  return map.filter(t => t.confidence >= SURE && t.lean && !(t.lean < 0 && ABSENT.includes(t.id)))
+    .sort(strongest)
     .slice(0, 3)
     .map(t => t.lean > 0 ? t.high : t.low);
 }

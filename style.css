@@ -274,6 +274,9 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .track::after { content: ''; position: absolute; left: calc(50% - 1px); top: 2px; width: 2px; height: 12px; background: #8a949e; }
 .dot { position: absolute; top: 0; width: 16px; height: 16px; translate: -50% 0; border: 2px solid var(--navy); border-radius: 50%; background: var(--navy); z-index: 1; }
 #taste .level { font-size: 14px; text-align: center; }
+/* Kanske: ihålig prick, och etiketten syns även på Profil. */
+.dot.maybe { background: var(--card); }
+#own .level.unknown { display: block; text-align: center; }
 /* Hela raden är knappen. */
 #taste .word { position: relative; display: grid; gap: 4px; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
 .word .track, .word .level { display: block; }
@@ -286,6 +289,7 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .examples figure { position: relative; margin: 0; aspect-ratio: 1; }
 .examples img { position: absolute; width: 100%; height: 100%; object-fit: contain; }
 .unknown { color: var(--soft); }
+#taste ul.unknown { gap: 8px; }
 .motifs { display: grid; gap: 12px; }
 .motifs .usual { font-size: 14px; color: var(--soft); }
 #taste .motifs ul { gap: 14px; }

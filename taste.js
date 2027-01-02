@@ -1,4 +1,4 @@
-import { isControl, controlOrder } from './control.js?v=26b65991';
+import { isControl, controlOrder } from './control.js?v=1ff07424';
 
 // Smakprofil: en liten logistisk regression som tränas om på dina egna swipes.
 // Den börjar i ert gemensamma önskemål (abstrakt, akryl/olja) och ändrar bara ordningen.

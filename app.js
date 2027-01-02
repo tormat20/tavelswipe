@@ -1,13 +1,13 @@
-import { api } from './api.js?v=26b65991';
-import { train, rank, trainingOrder } from './taste.js?v=26b65991';
-import { tasteMap, summary, motifs, examples } from './map.js?v=26b65991';
-import * as rounds from './rounds.js?v=26b65991';
-import { isControl } from './control.js?v=26b65991';
-import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=26b65991';
-import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=26b65991';
-import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=26b65991';
-import { position, settle, canPull } from './drawer.js?v=26b65991';
-import { compareStyles, described, nextPictures, pictureKey } from './styles.js?v=26b65991';
+import { api } from './api.js?v=1ff07424';
+import { train, rank, trainingOrder } from './taste.js?v=1ff07424';
+import { tasteMap, sortWords, summary, motifs, examples } from './map.js?v=1ff07424';
+import * as rounds from './rounds.js?v=1ff07424';
+import { isControl } from './control.js?v=1ff07424';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=1ff07424';
+import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=1ff07424';
+import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=1ff07424';
+import { position, settle, canPull } from './drawer.js?v=1ff07424';
+import { compareStyles, described, nextPictures, pictureKey } from './styles.js?v=1ff07424';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -895,20 +895,21 @@ async function createGroup(e) {
   await regroup();
 }
 
-// Bara för ord som är säkra. open: sätts när raden går att trycka på, och säger om exemplen är framme.
+// För säkra ord och Kanske-ord. open: sätts när raden går att trycka på, och säger om exemplen är framme.
 function traitRow(t, open) {
   const press = open !== undefined;
   // I en knapp får bara textelement ligga.
   const part = (tag, props, ...kids) => el(press ? 'span' : tag, props, ...kids);
-  const level = t.confidence >= 0.75 ? 'tydligt' : 'ganska tydligt';
+  const maybe = sortWords([t]).maybe.length > 0;
+  const level = maybe ? 'kan vara en slump' : t.confidence >= 0.75 ? 'tydligt' : 'ganska tydligt';
   const side = t.lean > 0 ? t.high : t.low;
   const where = Math.abs(t.lean) < 0.1 ? 'mitt emellan' : Math.abs(t.lean) < 0.5 ? `lutar lite mot ${side}` : `lutar mot ${side}`;
-  const dot = part('span', { className: 'dot' });
+  const dot = part('span', { className: maybe ? 'dot maybe' : 'dot' });
   dot.style.left = `${(t.lean + 1) * 50}%`;
   const shown = [
     part('div', { className: 'ends' }, el('span', { textContent: t.low }), el('span', { textContent: t.high })),
     part('div', { className: 'track' }, dot),
-    part('p', { className: 'level', textContent: level }),
+    part('p', { className: maybe ? 'level unknown' : 'level', textContent: level }),
     // Pilen visar om exemplen är framme. Den ligger fritt, så att inget flyttas.
     press ? el('span', { className: 'chevron' }, icon('icon-down')) : null,
   ].filter(Boolean);
@@ -948,14 +949,12 @@ function motifSection() {
     rest.length ? el('p', { className: 'unknown', textContent: `Ingen tydlig skillnad: ${names(rest)}.` }) : null);
 }
 
-function notYet() {
+// Texten när inget ord är säkert, med hur många svar det är hittills.
+function notYet(lead = 'Vi vet inte än. Ju fler svar du ger, desto fler ord kan appen visa.') {
   const yes = [...swipes.values()].filter(Boolean).length;
-  return `Vi vet inte än. Ju fler svar du ger, desto fler ord kan appen visa. Hittills: ${yes} ja och ${swipes.size - yes} nej.`;
+  return `${lead} Hittills: ${yes} ja och ${swipes.size - yes} nej.`;
 }
 const answeredIds = () => [...swipes.keys()].filter(id => arts.has(id));
-// De säkra ordparen, starkast först.
-const sureWords = map => map.filter(t => t.confidence >= 0.5)
-  .sort((a, b) => Math.abs(b.lean) - Math.abs(a.lean) || b.confidence - a.confidence);
 const waitLine = () => el('p', { className: 'by wait', textContent: 'Räknar ut din smak …' });
 const noWords = () => el('p', { className: 'by', textContent: 'Alla ord gick inte att hämta. Öppna sidan igen när du har nät.' });
 const exploreButton = () => button('Utforska smak ›', openStyles, 'main');
@@ -989,7 +988,8 @@ function wordRow(t) {
     if (openWord === t.id) b.after(exampleBox(t));
     // Stängs en rad ovanför ska den tryckta ligga kvar under fingret.
     $('taste').scrollTop += b.getBoundingClientRect().top - before;
-    tasteDrawn = tasteKey(false).key;
+    // Saknas bildvektorer ritades sidan utan dem.
+    tasteDrawn = tasteKey(answeredIds().some(id => !vectorCache.has(id))).key;
   } }, ...traitRow(t, openWord === t.id));
   b.dataset.word = t.id;
   b.setAttribute('aria-expanded', openWord === t.id);
@@ -998,23 +998,33 @@ function wordRow(t) {
 const tasteTitle = () => el('h2', { textContent: !myName ? 'Din smak' : `${myName}${/[sxz]$/i.test(myName) ? '' : 's'} smak` });
 // Det sidan visar, och en nyckel för det.
 function tasteKey(failed) {
-  const mine = samples(!failed), map = tasteMap(mine), sure = sureWords(map);
-  const open = sure.some(t => t.id === openWord) ? examples(mine, openWord) : null;
-  const key = JSON.stringify([tasteTitle().textContent, sure.length ? summary(map) : notYet(), sure.map(t => [t.id, t.lean, t.confidence >= 0.75]),
+  const mine = samples(!failed), map = tasteMap(mine), { sure, maybe, unknown } = sortWords(map);
+  // Utan bildvektorer har en del ord inte räknats alls, och då vet vi inte vilka de är.
+  const rest = failed ? unknown.filter(t => t.likes + t.passes > 0) : unknown;
+  const strong = summary(map);
+  const text = strong.length ? `Du dras mot ${listFormat.format(strong)}.` : sure.length ? null
+    : maybe.length ? notYet('Inget är säkert än.') : notYet();
+  const open = [...sure, ...maybe].some(t => t.id === openWord) ? examples(mine, openWord) : null;
+  const key = JSON.stringify([tasteTitle().textContent, text, sure.map(t => [t.id, t.lean, t.confidence >= 0.75]),
+    maybe.map(t => [t.id, t.lean]), rest.map(t => t.id),
     motifs(mine), failed, open && [openWord, [open.low, open.high].map(l => l.map(s => [s.art.id, s.art.title, imageUrl(s.art, 400), s.liked]))]]);
-  return { key, map, sure };
+  return { key, text, sure, maybe, rest };
 }
 function drawWords(failed) {
-  const { key, map, sure } = tasteKey(failed);
+  const { key, text, sure, maybe, rest } = tasteKey(failed);
   if (key !== tasteDrawn) {
-    const strong = summary(map);
     keepFocus($('taste'), () => $('taste').replaceChildren(...[
       tasteTitle(),
       exploreButton(),
-      strong.length ? el('p', { textContent: `Du dras mot ${listFormat.format(strong)}.` }) : sure.length ? null : el('p', { textContent: notYet() }),
+      text ? el('p', { textContent: text }) : null,
       sure.length ? el('p', { className: 'by', textContent: 'Tryck på ett ord för att se exempel.' }) : null,
       sure.length ? el('ul', {}, ...sure.map(wordRow)) : null,
-      sure.length ? el('p', { className: 'unknown', textContent: 'Fler ord visas när dina svar räcker.' }) : null,
+      maybe.length ? el('h2', { textContent: 'Kanske' }) : null,
+      maybe.length ? el('p', { className: 'by', textContent: `Det här lutar åt ett håll, men kan vara en slump.${sure.length ? '' : ' Tryck på ett ord för att se exempel.'}` }) : null,
+      maybe.length ? el('ul', {}, ...maybe.map(wordRow)) : null,
+      rest.length ? el('h2', { textContent: 'Vet inte än' }) : null,
+      rest.length ? el('ul', { className: 'unknown' }, ...rest.map(t => el('li', {},
+        el('div', { className: 'ends' }, el('span', { textContent: t.low }), el('span', { textContent: t.high }))))) : null,
       failed ? noWords() : null,
       motifSection(),
       scores && scoreSection(scores),
@@ -1086,11 +1096,12 @@ const OWN = {
   },
   taste: ({ wait, failed }) => {
     if (wait) return [['räknar'], 'Smak', () => [exploreButton(), waitLine()]];
-    const sure = sureWords(tasteMap(samples(!failed))).slice(0, 5);
-    const text = sure.length ? null : notYet();
-    return [[sure, text, failed], 'Smak', () => [
+    const { sure, maybe } = sortWords(tasteMap(samples(!failed)));
+    const rows = [...sure, ...maybe].slice(0, 5);
+    const text = rows.length ? null : notYet();
+    return [[rows, text, failed], 'Smak', () => [
       exploreButton(),
-      sure.length ? el('ul', {}, ...sure.map(t => el('li', {}, ...traitRow(t)))) : el('p', { textContent: text }),
+      rows.length ? el('ul', {}, ...rows.map(t => el('li', {}, ...traitRow(t)))) : el('p', { textContent: text }),
       ...(failed ? [noWords()] : []),
       seeAll('Visa hela smaken ›', () => openFrom('taste'))]];
   },
