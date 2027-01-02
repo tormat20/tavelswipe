@@ -1,5 +1,5 @@
-// Kända stilar: rena funktioner för "Utforska smak". Inget nät och ingen DOM. Se docs/smakkarta.md.
-import { TRAITS, traits, decode } from './map.js?v=b91734da';
+// Kända stilar: rena funktioner för sidan Kända stilar i Utforska. Inget nät och ingen DOM. Se docs/smakkarta.md.
+import { TRAITS, traits, decode } from './map.js?v=43a35277';
 
 export { decode };
 

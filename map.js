@@ -1,5 +1,5 @@
 // Smakkartans motor: rena funktioner som gör swipes till en karta. Se docs/smakkarta.md.
-import { WORDS } from './ord.js?v=b91734da';
+import { WORDS } from './ord.js?v=43a35277';
 
 // Bildvektorn: int8 i base64, ut med längden 1. Vanliga slingor, för de körs för varje svar.
 export function decode(text) {

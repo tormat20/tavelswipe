@@ -1,13 +1,13 @@
-import { api } from './api.js?v=b91734da';
-import { train, rank, trainingOrder } from './taste.js?v=b91734da';
-import { tasteMap, sortWords, summary, motifs, examples } from './map.js?v=b91734da';
-import * as rounds from './rounds.js?v=b91734da';
-import { isControl } from './control.js?v=b91734da';
-import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=b91734da';
-import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=b91734da';
-import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=b91734da';
-import { position, settle, canPull } from './drawer.js?v=b91734da';
-import { compareStyles, described, nextPictures, pictureKey } from './styles.js?v=b91734da';
+import { api } from './api.js?v=43a35277';
+import { train, rank, trainingOrder } from './taste.js?v=43a35277';
+import { tasteMap, sortWords, summary, motifs, examples } from './map.js?v=43a35277';
+import * as rounds from './rounds.js?v=43a35277';
+import { isControl, controlOrder } from './control.js?v=43a35277';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=43a35277';
+import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=43a35277';
+import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=43a35277';
+import { position, settle, canPull } from './drawer.js?v=43a35277';
+import { compareStyles, described, nextPictures, pictureKey } from './styles.js?v=43a35277';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -30,7 +30,7 @@ function toast(text) {
 
 // rows: matchningar per grupp, från databasen.
 let arts = new Map(), swipes = new Map(), rows = [], queue = [], history = [], reasons = new Map(), view = 'swipe', lastRun = null, busy = false;
-// mode: 'buy' (inom filtret) eller 'train' (utanför). Varje läge har sin egen runda.
+// mode: 'buy' (inom filtret, sidan Swipea) eller 'train' (utanför, sidan Träna). Det följer sidan. Varje läge har sin egen runda.
 // group: den valda gruppen, vars filter gäller. groupSeq räknas upp vid ändringar, så att ett äldre svar inte skriver över det nya.
 let group = null, groupSeq = 0, redrawTimer, opened = '', names = new Map();
 // groups: mina grupper, crew: vilka som är med i dem, everyGroup: alla delade grupper vid namn.
@@ -75,13 +75,12 @@ async function saved(work) {
 const samples = (words = true) => [...swipes].filter(([id]) => arts.has(id))
   .map(([id, liked]) => ({ art: arts.get(id), liked, reasons: reasons.get(id) ?? [], v: words ? vectorCache.get(id) : null }));
 // keep: tavlan som redan syns bakom den översta ska inte bytas ut när ordningen räknas om.
-// Kön innehåller bara det valda lägets verk.
+// Kön innehåller bara det valda lägets verk. Swipea har en fast slumpad ordning, bara Träna ordnas av modellen.
 function rerank(keep) {
-  const weights = train(samples());
   const left = waiting(mode).filter(a => a !== keep);
   const n = swipes.size + (keep ? 1 : 0);
   // Ett val gör urvalet ojämnt, så då blandas inga kontrolltavlor in efter ordning.
-  queue = (mode === 'buy' || hasChoice() ? rank : trainingOrder)(weights, left, n);
+  queue = mode === 'buy' ? left.sort(controlOrder) : (hasChoice() ? rank : trainingOrder)(train(samples()), left, n);
   if (keep) queue.unshift(keep);
 }
 const unseen = inside => [...arts.values()].filter(a => fits(group, a) === inside && !swipes.has(a.id));
@@ -154,7 +153,7 @@ function card(a, top) {
   return c;
 }
 
-// Det gemensamma för korten i Swipea och i Utforska smak.
+// Det gemensamma för korten i Swipea, Träna och Kända stilar.
 const cardShell = (top, ...kids) => el('article', { className: 'card' + (top ? ' top' : '') },
   el('span', { className: 'stamp y', textContent: 'Ja' }), el('span', { className: 'stamp n', textContent: 'Nej' }), ...kids);
 // Kortet flyger åt sidan medan svaret sparas. Ger löftet om att hinna se det.
@@ -227,7 +226,7 @@ const changeButton = className => button('Ändra filtret', e => openFilter(viewe
 function emptyBuy() {
   return anyFits()
     ? emptyState('Du har sett allt i filtret', 'Nya tavlor kollas en gång om dagen.', changeButton('main'),
-      unseen(false).length ? button('Träna smaken', () => setMode('train')) : null)
+      unseen(false).length ? button('Träna smaken', () => openSub('train')) : null)
     : emptyState('Inget ryms i filtret', 'Ändra priset eller storleken för att se fler tavlor.', changeButton('main'));
 }
 function emptyTrain() {
@@ -253,13 +252,13 @@ function drawStack() {
     const { n, yes } = round[mode];
     stack.replaceChildren(emptyState('Rundan är klar', `${n} svar, ${yes} ja.`,
       button('En runda till', () => { setRound(mode, rounds.empty()); drawStack(); }, 'main'),
-      button('Se din smak', () => openView('taste'))));
+      button('Se din smak', () => openSub('taste'))));
   } else {
     stack.replaceChildren(...[queue[1] && card(queue[1], false), card(queue[0], true)].filter(Boolean));
     for (const a of queue.slice(2, 4)) new Image().src = imageUrl(a, 1000);
   }
   $('yes').disabled = $('no').disabled = !hasCard();
-  $('undo').disabled = !history.length;
+  $('undo').disabled = !lastHere();
   drawRound();
   counts();
 }
@@ -270,36 +269,36 @@ function drawRound() {
 }
 const number = v => v.toLocaleString('sv-SE');
 function counts() {
-  const buy = unseen(true).length;
-  $('mode-buy').replaceChildren('Swipea ', el('span', { className: 'count', textContent: number(buy) }));
-  for (const m of ['buy', 'train']) $(`mode-${m}`).setAttribute('aria-pressed', m === mode);
-  $('n-swipe').textContent = buy || '';
+  $('n-swipe').textContent = unseen(true).length || '';
   $('n-matches').textContent = [...matchesIn(rows, null)].filter(id => arts.has(id)).length || '';
 }
+// Ett svar som håller på att sparas hör kvar till det gamla lägets runda.
 function setMode(m) {
-  // Ett svar som håller på att sparas hör till det gamla lägets kö.
-  if (busy || m === mode) return;
+  if (m === mode) return;
   mode = m;
   rerank();
   drawStack();
 }
+// Det senaste svaret som gavs på den sida man är på.
+const lastHere = () => history.findLast(id => answeredIn.get(id) === mode);
 
 async function decide(liked) {
   if (busy || !hasCard()) return;
   busy = true;
-  const a = queue[0], c = $('stack').querySelector('.top');
+  // Man kan hinna byta sida medan svaret sparas.
+  const a = queue[0], m = mode, c = $('stack').querySelector('.top');
   const gone = flyOff(c, liked);
   try {
-    const control = mode === 'train' && !hasChoice() && !handpicked.has(a.id) && isControl(a.id);
+    const control = m === 'train' && !hasChoice() && !handpicked.has(a.id) && isControl(a.id);
     await Promise.all([api.swipe(a.id, liked, control), gone]);
     swipes.set(a.id, liked);
     reasons.delete(a.id);
     history.push(a.id);
-    answeredIn.set(a.id, mode);
-    setRound(mode, rounds.answer(round[mode], liked));
+    answeredIn.set(a.id, m);
+    setRound(m, rounds.answer(round[m], liked));
     // Med många svar räcker det att räkna om ordningen vart femte.
-    if (swipes.size <= 300 || swipes.size % 5 === 0) rerank(queue[1]);
-    else queue.shift();
+    if (swipes.size <= 300 || swipes.size % 5 === 0) rerank(queue[0] === a ? queue[1] : queue[0]);
+    else queue = queue.filter(x => x !== a);
     if (liked) checkMatch(a);
   } catch {
     toast('Kunde inte spara. Kolla nätet och försök igen.');
@@ -317,21 +316,20 @@ async function checkMatch(a) {
   } catch { /* visas nästa gång matchningarna hämtas */ }
 }
 async function undo() {
-  if (busy || !history.length) return;
+  const id = lastHere(), m = mode;
+  if (busy || !id) return;
   busy = true;
-  const id = history.at(-1);
   try {
     const liked = swipes.get(id);
     await api.undo(id);
-    history.pop();
-    const answered = answeredIn.get(id);
-    if (answered) setRound(answered, rounds.undo(round[answered], liked));
+    history = history.filter(x => x !== id);
+    setRound(m, rounds.undo(round[m], liked));
     swipes.delete(id);
     reasons.delete(id);
     dropMatch(id);
     const back = arts.get(id);
-    if (back) mode = modeOf(back);
-    rerank(back);
+    // Hör tavlan inte längre till sidan (filtret har ändrats) ligger den kvar där den hör hemma, och sidan byts inte.
+    rerank(back && modeOf(back) === mode ? back : queue[0]);
   } catch { toast('Kunde inte ångra. Försök igen.'); }
   busy = false;
   drawStack();
@@ -607,6 +605,7 @@ function redrawFilter() {
   if (view in CHOICES) drawList();
   if (view === 'more') drawMore();
   if (view === 'profile') drawOwn();
+  if (view === 'explore') drawExplore();
 }
 // Läser bara om grupperna, så att en ändring av den andra syns.
 async function syncGroup() {
@@ -901,24 +900,22 @@ async function createGroup(e) {
   await regroup();
 }
 
-// För säkra ord och Kanske-ord. open: sätts när raden går att trycka på, och säger om exemplen är framme.
-function traitRow(t, open) {
-  const press = open !== undefined;
-  // I en knapp får bara textelement ligga.
-  const part = (tag, props, ...kids) => el(press ? 'span' : tag, props, ...kids);
+// Det som ligger i en ordrad, för säkra ord och Kanske-ord. I en knapp får bara textelement ligga.
+function traitRow(t) {
+  const part = (props, ...kids) => el('span', props, ...kids);
   const maybe = sortWords([t]).maybe.length > 0;
   const level = maybe ? 'kan vara en slump' : t.confidence >= 0.75 ? 'tydligt' : 'ganska tydligt';
   const side = t.lean > 0 ? t.high : t.low;
   const where = Math.abs(t.lean) < 0.1 ? 'mitt emellan' : Math.abs(t.lean) < 0.5 ? `lutar lite mot ${side}` : `lutar mot ${side}`;
-  const dot = part('span', { className: maybe ? 'dot maybe' : 'dot' });
+  const dot = part({ className: maybe ? 'dot maybe' : 'dot' });
   dot.style.left = `${(t.lean + 1) * 50}%`;
   const shown = [
-    part('div', { className: 'ends' }, el('span', { textContent: t.low }), el('span', { textContent: t.high })),
-    part('div', { className: 'track' }, dot),
-    part('p', { className: maybe ? 'level unknown' : 'level', textContent: level }),
+    part({ className: 'ends' }, el('span', { textContent: t.low }), el('span', { textContent: t.high })),
+    part({ className: 'track' }, dot),
+    part({ className: maybe ? 'level unknown' : 'level', textContent: level }),
     // Pilen visar om exemplen är framme. Den ligger fritt, så att inget flyttas.
-    press ? el('span', { className: 'chevron' }, icon('icon-down')) : null,
-  ].filter(Boolean);
+    part({ className: 'chevron' }, icon('icon-down')),
+  ];
   for (const e of shown) e.setAttribute('aria-hidden', 'true');
   return [el('span', { className: 'sr', textContent: `${t.low} eller ${t.high}: ${where}, ${level}.` }), ...shown];
 }
@@ -963,7 +960,6 @@ function notYet(lead = 'Vi vet inte än. Ju fler svar du ger, desto fler ord kan
 const answeredIds = () => [...swipes.keys()].filter(id => arts.has(id));
 const waitLine = () => el('p', { className: 'by wait', textContent: 'Räknar ut din smak …' });
 const noWords = () => el('p', { className: 'by', textContent: 'Alla ord gick inte att hämta. Öppna sidan igen när du har nät.' });
-const exploreButton = () => button('Utforska smak ›', openStyles, 'main');
 // Väntar in bildvektorerna och ger om det misslyckades.
 const vectorsFailed = () => fetchVectors(answeredIds()).then(() => false, e => { console.error(e); return true; });
 
@@ -996,7 +992,7 @@ function wordRow(t) {
     $('taste').scrollTop += b.getBoundingClientRect().top - before;
     // Saknas bildvektorer ritades sidan utan dem.
     tasteDrawn = tasteKey(answeredIds().some(id => !vectorCache.has(id))).key;
-  } }, ...traitRow(t, openWord === t.id));
+  } }, ...traitRow(t));
   b.dataset.word = t.id;
   b.setAttribute('aria-expanded', openWord === t.id);
   return el('li', {}, b, openWord === t.id ? exampleBox(t) : null);
@@ -1021,7 +1017,6 @@ function drawWords(failed) {
   if (key !== tasteDrawn) {
     keepFocus($('taste'), () => $('taste').replaceChildren(...[
       tasteTitle(),
-      exploreButton(),
       text ? el('p', { textContent: text }) : null,
       sure.length ? el('p', { className: 'by', textContent: 'Tryck på ett ord för att se exempel.' }) : null,
       sure.length ? el('ul', {}, ...sure.map(wordRow)) : null,
@@ -1045,7 +1040,7 @@ function drawTaste(stays) {
   if (!answeredIds().some(id => !vectorCache.has(id))) return drawWords(false);
   if (!(stays && tasteDrawn !== null) && !$('taste').querySelector('.wait')) {
     tasteDrawn = null;
-    $('taste').replaceChildren(tasteTitle(), exploreButton(), waitLine());
+    $('taste').replaceChildren(tasteTitle(), waitLine());
   }
   vectorsFailed().then(failed => {
     if (seq === tasteSeq && view === 'taste') drawWords(failed);
@@ -1076,8 +1071,12 @@ function fetchScores() {
 // Inget av den förra personens smak får ligga kvar.
 function forgetTaste() {
   tasteSeq++;
-  ownSeq++;
+  exploreSeq++;
   tasteDrawn = openWord = scores = ownDrawn = null;
+  trainShown = [];
+  exploreImages.clear();
+  $('explore-words').textContent = '';
+  $('explore-pics').replaceChildren();
   vectorCache.clear();
   vectorPending.clear();
   exampleImages.clear();
@@ -1085,8 +1084,48 @@ function forgetTaste() {
   $('own-panel').replaceChildren();
 }
 
-// Profilsidan: en bit av Gillade, smaken och Historik. ownDrawn är nyckeln för det som ligger i panelen.
-let ownTab = 'liked', ownDrawn = null, ownSeq = 0;
+// Utforska: tre rutor. trainShown: tavlorna i rutan Träna, samma tre tills man har svarat på någon av dem.
+let trainShown = [], exploreSeq = 0;
+const exploreImages = new Map();
+function drawTrainPictures() {
+  // Kontrolltavlor visas aldrig i förväg.
+  const pool = unseen(false).filter(a => !isControl(a.id)).sort(controlOrder);
+  if (trainShown.length < Math.min(3, pool.length) || !trainShown.every(id => pool.some(a => a.id === id)))
+    trainShown = pool.slice(0, 3).map(a => a.id);
+  const images = trainShown.map(id => {
+    const a = arts.get(id);
+    const img = kept(exploreImages, `${id} ${imageUrl(a, 400)}`, a, () => {});
+    img.alt = '';
+    return img;
+  });
+  const root = $('explore-pics');
+  root.hidden = !images.length;
+  if (images.length !== root.children.length || images.some((img, i) => root.children[i] !== img)) root.replaceChildren(...images);
+}
+// Det säkra, annars högst tre Kanske-ord, annars ingenting att säga.
+function tasteLine() {
+  const map = tasteMap(samples()), sure = summary(map);
+  if (sure.length) return `Du dras mot ${listFormat.format(sure)}.`;
+  // summary räknar bara säkra ord, men ska välja bland Kanske-orden på samma sätt.
+  const maybe = summary(sortWords(map).maybe.map(t => ({ ...t, confidence: 1 })));
+  return maybe.length ? `Kanske ${listFormat.format(maybe)}.` : 'Vet inte än';
+}
+// Orden väntar in bildvektorerna, och det gamla står kvar så länge.
+function drawWordsTile() {
+  const seq = ++exploreSeq;
+  const put = text => { if ($('explore-words').textContent !== text) $('explore-words').textContent = text; };
+  if (!answeredIds().some(id => !vectorCache.has(id))) return put(tasteLine());
+  vectorsFailed().then(failed => {
+    if (seq === exploreSeq && view === 'explore') put(failed ? 'Vet inte än' : tasteLine());
+  });
+}
+function drawExplore() {
+  drawTrainPictures();
+  drawWordsTile();
+}
+
+// Profilsidan: en bit av Gillade och Historik. ownDrawn är nyckeln för det som ligger i panelen.
+let ownTab = 'liked', ownDrawn = null;
 const ownImages = new Map();
 const ownImage = (a, kind) => kept(ownImages, `${kind} ${a.id} ${imageUrl(a, 400)}`, a, () => { ownDrawn = null; });
 const nothingYet = ([title, text]) => [el('p', {}, el('b', { textContent: title })), el('p', { className: 'by', textContent: text })];
@@ -1099,17 +1138,6 @@ const OWN = {
     return [[list.length, six.map(a => [a.id, a.title, a.artist, a.url, imageUrl(a, 400)])], 'Gillade', () => list.length
       ? [el('div', { className: 'pics' }, ...six.map(a => link(a, ownImage(a, 'liked')))), seeList('liked', list.length)]
       : nothingYet(EMPTY.liked)];
-  },
-  taste: ({ wait, failed }) => {
-    if (wait) return [['räknar'], 'Smak', () => [exploreButton(), waitLine()]];
-    const { sure, maybe } = sortWords(tasteMap(samples(!failed)));
-    const rows = [...sure, ...maybe].slice(0, 5);
-    const text = rows.length ? null : notYet();
-    return [[rows, text, failed], 'Smak', () => [
-      exploreButton(),
-      rows.length ? el('ul', {}, ...rows.map(t => el('li', {}, ...traitRow(t)))) : el('p', { textContent: text }),
-      ...(failed ? [noWords()] : []),
-      seeAll('Visa hela smaken ›', () => openFrom('taste'))]];
   },
   history: () => {
     const list = listed('history', 'all'), five = list.slice(0, 5);
@@ -1124,17 +1152,9 @@ const OWN = {
       : nothingYet(EMPTY.history.all)];
   },
 };
-// failed: bildvektorerna gick inte att hämta. stays: sidan ligger redan framme.
-function drawOwn({ failed = false, stays = false } = {}) {
-  const seq = ++ownSeq;
+function drawOwn() {
   for (const b of $('own-tabs').children) b.setAttribute('aria-pressed', b.dataset.own === ownTab);
-  const wait = ownTab === 'taste' && !failed && answeredIds().some(id => !vectorCache.has(id));
-  if (wait) vectorsFailed().then(failed => {
-    if (seq === ownSeq && view === 'profile' && ownTab === 'taste') drawOwn({ failed });
-  });
-  // Det som redan visar smaken står kvar medan det nya hämtas.
-  if (wait && stays && ownDrawn?.startsWith('["taste"')) return;
-  const [shown, title, build] = OWN[ownTab]({ wait, failed });
+  const [shown, title, build] = OWN[ownTab]();
   const next = JSON.stringify([ownTab, shown]);
   if (next === ownDrawn) return;
   ownDrawn = next;
@@ -1143,7 +1163,7 @@ function drawOwn({ failed = false, stays = false } = {}) {
   if (held) [...panel.querySelectorAll('button')].find(b => b.textContent === held)?.focus({ preventScroll: true });
 }
 
-// Utforska smak: listan med stilar, 10 bilder ur en stil och resultatet. Svaren ligger för sig (style_swipes) och
+// Kända stilar: listan med stilar, 10 bilder ur en stil och resultatet. Svaren ligger för sig (style_swipes) och
 // rör aldrig swipes, kön eller modellen. explore: stilarna och mina svar på stilbilder, hämtade när vyn öppnas.
 // sitting: omgången i en stil: bilderna och hur många som är besvarade.
 let explore = null, screen = 'list', sitting = null, fetching = false, listSeq = 0, pageDrawn = null;
@@ -1204,13 +1224,14 @@ function stylePicture(p, width) {
   return el('img', { src: `stilar/${p.id}${width < 1000 ? '-liten' : ''}.jpg`, alt: `${p.title} av ${p.artist}`, draggable: false });
 }
 
-// Pilen tillbaka leder dit man kom ifrån: profilsidan eller Smak.
-let stylesFrom = 'taste';
-function openStyles() {
-  stylesFrom = view === 'profile' ? 'profile' : 'taste';
-  forgetStyles();
-  openView('styles');
+// En sida under Utforska, med fokus på pilen tillbaka: knappen som trycktes försvinner med sidan.
+function openSub(v) {
+  openView(v);
   $('back').focus({ preventScroll: true });
+}
+function openStyles() {
+  forgetStyles();
+  openSub('styles');
 }
 function drawStyles() {
   if (!explore) screen = 'list';
@@ -1392,12 +1413,12 @@ function toStyleList() {
   drawStyles();
   $('back').focus({ preventScroll: true });
 }
-// Pilen i rubrikraden går från en stil till listan, och från listan till sidan man kom ifrån.
+// Pilen i rubrikraden går från en stil till listan, och annars till rutan i Utforska.
 function back() {
-  if (screen !== 'list') return toStyleList();
-  if (stylesFrom === 'taste') return openFrom('taste');
-  openView('profile');
-  $('own-panel').querySelector('.main').focus({ preventScroll: true });
+  if (view === 'styles' && screen !== 'list') return toStyleList();
+  const from = view;
+  openView('explore');
+  $(`tile-${from}`).focus({ preventScroll: true });
 }
 
 const ios = /iPhone|iPad/.test(navigator.userAgent);
@@ -1482,20 +1503,22 @@ async function checkVersion() {
   } catch { /* inget nät: prova nästa gång */ }
 }
 
-const TITLES = { swipe: 'Swipea', liked: 'Gillade', matches: 'Matcher', history: 'Historik', taste: 'Smak', more: 'Inställningar', profile: 'Profil', styles: 'Utforska smak' };
+const TITLES = { swipe: 'Swipea', liked: 'Gillade', matches: 'Matcher', history: 'Historik', taste: 'Smak', more: 'Inställningar', profile: 'Profil', explore: 'Utforska', train: 'Träna', styles: 'Kända stilar' };
 function show(v) {
   // Byter man vy stängs listan, men inte när samma vy ritas om i bakgrunden.
   const stays = v === view;
   if (!stays) closeMenu();
   view = v;
-  const own = PROFILE.includes(v);
-  // Utforska smak hör till Smak i menyn.
-  document.querySelectorAll('[data-view]').forEach(b => markCurrent(b, b.dataset.view === (v === 'styles' ? 'taste' : v)));
+  const own = PROFILE.includes(v), sub = EXPLORE.includes(v);
+  // Sidorna under Utforska hör till den fliken.
+  document.querySelectorAll('[data-view]').forEach(b => markCurrent(b, b.dataset.view === (sub ? 'explore' : v)));
   // Profil längst ner är markerad även på sidorna man når därifrån.
   if (own) markCurrent($('profile'), true);
-  // I Utforska smak ligger en pil tillbaka där menyknappen annars är.
-  $('menu-open').hidden = !own || v === 'styles';
-  $('back').hidden = $('styles').hidden = v !== 'styles';
+  // Under Utforska ligger en pil tillbaka där menyknappen annars är.
+  $('menu-open').hidden = !own;
+  $('back').hidden = !sub;
+  $('styles').hidden = v !== 'styles';
+  $('explore').hidden = v !== 'explore';
   $('top').classList.toggle('styling', v === 'styles');
   if (v !== 'styles') styleStack.replaceChildren();
   $('title').textContent = TITLES[v];
@@ -1503,15 +1526,19 @@ function show(v) {
   $('top').classList.toggle('swiping', v === 'swipe');
   $('top-choice').hidden = v !== 'matches';
   $('own-top').hidden = $('own').hidden = v !== 'profile';
-  $('swipe').hidden = v !== 'swipe';
+  // Swipea och Träna delar kortytan.
+  $('swipe').hidden = v !== 'swipe' && v !== 'train';
+  $('swipe').classList.toggle('training', v === 'train');
   $('list').hidden = !(v in CHOICES);
   $('taste').hidden = v !== 'taste';
   $('more').hidden = v !== 'more';
   if (v === 'more') drawMore();
   else if (v === 'taste') drawTaste(stays);
-  else if (v === 'profile') drawOwn({ stays });
+  else if (v === 'profile') drawOwn();
   else if (v === 'styles') drawStyles();
-  else if (v !== 'swipe') {
+  else if (v === 'explore') drawExplore();
+  else if (v === 'swipe' || v === 'train') setMode(v === 'swipe' ? 'buy' : 'train');
+  else {
     drawList();
     // Bara matchningarna ritas om: under Gillade ska ändrade rutor ligga kvar.
     api.groupMatches().then(m => { rows = m; counts(); if (view === v && v === 'matches') drawList(); }).catch(() => {});
@@ -1525,7 +1552,9 @@ function openView(v) {
 }
 
 // Sidorna om en själv. De nås från profilsidan och från en låda från vänster, som på dator alltid ligger framme.
-const PROFILE = ['liked', 'history', 'taste', 'styles', 'more'];
+const PROFILE = ['liked', 'history', 'more'];
+// Sidorna man når från rutorna i Utforska.
+const EXPLORE = ['taste', 'train', 'styles'];
 let drawerOpen = false, drawerOpener = null;
 const wide = matchMedia('(min-width: 700px)');
 const markCurrent = (b, on) => on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
@@ -1541,7 +1570,7 @@ function openDrawer(opener = $('menu-open').hidden ? $('profile') : $('menu-open
   if (wide.matches) return;
   drawerOpener = opener;
   setDrawer(true);
-  // I Swipea och Matcher är ingen rad markerad, och då får ingen rad se vald ut.
+  // I Swipea, Utforska och Matcher är ingen rad markerad, och då får ingen rad se vald ut.
   ($('drawer').querySelector('[aria-current]') ?? $('drawer')).focus({ preventScroll: true });
 }
 function closeDrawer(focus = drawerOpener) {
@@ -1551,7 +1580,7 @@ function closeDrawer(focus = drawerOpener) {
 }
 
 // Vågrätt drag flyttar lådan med fingret. Ett lodrätt drag rullar sidan som vanligt.
-const SURFACES = '#swipe, #list, #taste, #styles, #more, #own, #drawer, #shade';
+const SURFACES = '#swipe, #explore, #list, #taste, #styles, #more, #own, #drawer, #shade';
 // Kortets drag frågar samma sak, så att ett drag aldrig både flyttar lådan och svarar.
 const pullFrom = e => !wide.matches && canPull(view === 'styles' && screen === 'cards' ? 'swipe' : view, e.clientX, drawerOpen);
 let pull = null, pulled = false;
@@ -1675,6 +1704,9 @@ document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => {
   closeDrawer($('menu-open').hidden ? $('profile') : $('menu-open'));
 }; });
 $('own-more').onclick = () => openFrom('more');
+$('tile-taste').onclick = () => openSub('taste');
+$('tile-train').onclick = () => openSub('train');
+$('tile-styles').onclick = openStyles;
 $('back').onclick = back;
 for (const b of $('own-tabs').children) {
   // Samma ikoner som i menyn.
@@ -1720,8 +1752,6 @@ $('app').addEventListener('dragstart', e => {
   const target = e.target.closest ? e.target : e.target.parentElement;
   if (target.closest(SURFACES) && !target.closest('input, textarea')) e.preventDefault();
 });
-$('mode-buy').onclick = () => setMode('buy');
-$('mode-train').onclick = () => setMode('train');
 $('yes').onclick = () => decide(true);
 $('no').onclick = () => decide(false);
 $('undo').onclick = undo;
@@ -1795,7 +1825,7 @@ addEventListener('keydown', e => {
     filterButton()?.focus();
     return;
   }
-  const respond = view === 'swipe' ? decide : view === 'styles' && screen === 'cards' ? answerStyle : null;
+  const respond = view === 'swipe' || view === 'train' ? decide : view === 'styles' && screen === 'cards' ? answerStyle : null;
   if (!respond || drawerOpen || menuOpen || $('app').hidden || document.querySelector('dialog[open]') || e.target.closest('input, select') || e.repeat) return;
   if (e.key === 'Escape') $('stack').querySelector('.top.open')?.close();
   if (e.key === 'ArrowRight') respond(true);

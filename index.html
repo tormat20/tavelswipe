@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=b91734da">
+<link rel="stylesheet" href="style.css?v=43a35277">
 </head>
 <body>
 <p id="loading">Hämtar tavlor …</p>
@@ -55,6 +55,10 @@
         <span>Swipea</span>
         <span class="badge" id="n-swipe"></span>
       </button>
+      <button type="button" data-view="explore">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M16 8l-2.500 5.500L8 16l2.500-5.500z"/></svg>
+        <span>Utforska</span>
+      </button>
       <button type="button" data-view="matches">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>
         <span>Matcher</span>
@@ -77,10 +81,6 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 108-8 8.500 8.500 0 00-6 2.700L4 9M4 4v5h5M12 8v4l3 2"/></svg>
         <span>Historik</span>
       </button>
-      <button type="button" data-view="taste">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 100 18c2 0 2.500-1.500 1.500-2.500s-.5-3 1.500-3h3c2 0 3-1.500 3-3.500 0-5-4-9-9-9z"/><path d="M7.5 12h.01M9.5 8h.01M14.5 8h.01"/></svg>
-        <span>Smak</span>
-      </button>
       <hr>
       <button type="button" data-view="more">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>
@@ -92,10 +92,6 @@
 
   <main id="swipe">
     <div id="card-top">
-      <div id="modes" class="pill" role="group" aria-label="Swipea eller träna">
-        <button type="button" id="mode-buy" aria-pressed="false">Swipea</button>
-        <button type="button" id="mode-train" aria-pressed="false">Träna</button>
-      </div>
       <button type="button" id="filter-open" class="card-pick" aria-label="Filter" aria-expanded="false" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
         <span>Filter</span>
@@ -117,6 +113,30 @@
     </div>
   </main>
 
+  <main id="explore" hidden>
+    <button type="button" id="tile-taste" class="stil">
+      <span class="under">
+        <span><b>Din smak</b><span class="by" id="explore-words"></span></span><i aria-hidden="true">›</i>
+      </span>
+    </button>
+    <button type="button" id="tile-train" class="stil">
+      <span class="pics" id="explore-pics" hidden></span>
+      <span class="under">
+        <span><b>Träna</b><span class="by">Svara på tavlor, så lär sig appen din smak.</span></span><i aria-hidden="true">›</i>
+      </span>
+    </button>
+    <button type="button" id="tile-styles" class="stil">
+      <span class="pics">
+        <img src="stilar/1921.318-liten.jpg" alt="" loading="lazy">
+        <img src="stilar/1947.196-liten.jpg" alt="" loading="lazy">
+        <img src="stilar/1965.233-liten.jpg" alt="" loading="lazy">
+      </span>
+      <span class="under">
+        <span><b>Kända stilar</b><span class="by">Se vilka stilar din smak liknar.</span></span><i aria-hidden="true">›</i>
+      </span>
+    </button>
+  </main>
+
   <main id="list" hidden></main>
 
   <main id="taste" hidden></main>
@@ -127,7 +147,6 @@
     <div id="own-card">
       <div id="own-tabs" role="group" aria-label="Om dig">
         <button type="button" data-own="liked" aria-pressed="true">Gillade</button>
-        <button type="button" data-own="taste" aria-pressed="false">Smak</button>
         <button type="button" data-own="history" aria-pressed="false">Historik</button>
       </div>
       <div id="own-panel"></div>
@@ -249,7 +268,7 @@
 <template id="icon-down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></template>
 <template id="icon-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></template>
 <template id="icon-close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></template>
-<script src="vendor/supabase.js?v=b91734da"></script>
-<script type="module" src="app.js?v=b91734da"></script>
+<script src="vendor/supabase.js?v=43a35277"></script>
+<script type="module" src="app.js?v=43a35277"></script>
 </body>
 </html>

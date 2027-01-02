@@ -1,7 +1,7 @@
-import { isControl, controlOrder } from './control.js?v=b91734da';
+import { isControl, controlOrder } from './control.js?v=43a35277';
 
 // Smakprofil: en liten logistisk regression som tränas om på dina egna swipes.
-// Den börjar i ert gemensamma önskemål (abstrakt, akryl/olja) och ändrar bara ordningen.
+// Den börjar i ert gemensamma önskemål (abstrakt, akryl/olja) och ändrar bara ordningen i Träna.
 const PRIOR = { 'g:abstract': 1.2, 't:Acrylic': 0.25, 't:Oil': 0.25 };
 export function features(a) {
   const f = { bias: 1 };
