@@ -98,6 +98,7 @@ svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width:
 /* margin-top: auto lägger Inställningar längst ner. */
 #drawer hr { align-self: stretch; margin: auto 12px 6px; border: 0; border-top: 1px solid var(--line); }
 #drawer button, #tabs button { -webkit-user-select: none; user-select: none; }
+#app.pulling { -webkit-user-select: none; user-select: none; }
 #drawer button { display: flex; align-items: center; gap: 12px; padding: 0 12px; border: 0; background: none; border-radius: 12px; color: var(--soft); font-size: 15px; text-align: left; }
 #drawer button[aria-current] { color: var(--ink); font-weight: 650; background: rgb(22 50 79 / .14); }
 #drawer button[aria-current] svg { stroke-width: 2.5; }
@@ -209,9 +210,9 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .tile img { width: 100%; height: 100%; object-fit: contain; }
 .tile h3 { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
 .tile p { font-size: 14px; color: var(--soft); }
-.tile .off, .tile .answer { position: absolute; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; padding: 3px 9px; border-radius: 6px; }
+.tile .off, .tile .answer, .examples .answer { position: absolute; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; padding: 3px 9px; border-radius: 6px; }
 .tile .off { left: 0; top: 0; }
-.tile .answer { right: 0; bottom: 0; }
+.tile .answer, .examples .answer { right: 0; bottom: 0; }
 .filters button { flex: 1 1 0; display: grid; place-content: center; justify-items: center; padding: 4px 2px; min-height: 48px; line-height: 1.25; }
 .filters .count { font-size: 13px; font-weight: 400; color: var(--soft); }
 /* Gillade och Matcher: filtrets namn med pil, och Alla. */
@@ -272,9 +273,19 @@ a { color: var(--navy); text-underline-offset: 3px; }
 .track::before { content: ''; position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: #8a949e; }
 .track::after { content: ''; position: absolute; left: calc(50% - 1px); top: 2px; width: 2px; height: 12px; background: #8a949e; }
 .dot { position: absolute; top: 0; width: 16px; height: 16px; translate: -50% 0; border: 2px solid var(--navy); border-radius: 50%; background: var(--navy); z-index: 1; }
-#taste li p { font-size: 14px; text-align: center; }
-#taste li.unsure, .unknown { color: var(--soft); }
-.unsure .dot { border-color: var(--soft); background: var(--wall); }
+#taste .level { font-size: 14px; text-align: center; }
+/* Hela raden är knappen. */
+#taste .word { position: relative; display: grid; gap: 4px; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+.word .track, .word .level { display: block; }
+.word .chevron { position: absolute; right: 0; bottom: 1px; }
+.word .chevron svg { width: 18px; height: 18px; }
+.word[aria-expanded="true"] .chevron svg { rotate: 180deg; }
+.examples { display: grid; gap: 6px; margin-top: 6px; }
+.examples h3 { margin: 0; color: var(--soft); font-size: 15px; font-weight: 600; }
+.examples > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.examples figure { position: relative; margin: 0; aspect-ratio: 1; }
+.examples img { position: absolute; width: 100%; height: 100%; object-fit: contain; }
+.unknown { color: var(--soft); }
 .motifs { display: grid; gap: 12px; }
 .motifs .usual { font-size: 14px; color: var(--soft); }
 #taste .motifs ul { gap: 14px; }
@@ -316,7 +327,7 @@ a { color: var(--navy); text-underline-offset: 3px; }
 #own-tabs button[aria-pressed="true"] svg { stroke-width: 2.5; }
 #own-panel { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 16px 14px; }
 #own h2 { font-size: 18px; }
-#own li p { display: none; }
+#own li .level { display: none; }
 #own li { font-size: 14px; }
 #own .lank { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--navy); font-size: 15px; font-weight: 600; }
 #own .pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

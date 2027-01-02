@@ -1,13 +1,13 @@
-import { api } from './api.js?v=84b5784e';
-import { train, rank, trainingOrder } from './taste.js?v=84b5784e';
-import { tasteMap, summary, motifs } from './map.js?v=84b5784e';
-import * as rounds from './rounds.js?v=84b5784e';
-import { isControl } from './control.js?v=84b5784e';
-import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=84b5784e';
-import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=84b5784e';
-import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=84b5784e';
-import { position, settle, canPull } from './drawer.js?v=84b5784e';
-import { compareStyles, described, nextPictures, pictureKey } from './styles.js?v=84b5784e';
+import { api } from './api.js?v=26b65991';
+import { train, rank, trainingOrder } from './taste.js?v=26b65991';
+import { tasteMap, summary, motifs, examples } from './map.js?v=26b65991';
+import * as rounds from './rounds.js?v=26b65991';
+import { isControl } from './control.js?v=26b65991';
+import { SIZES, fits, whyNot, unavailable, describe, parse } from './filter.js?v=26b65991';
+import { CATEGORIES, matches as inChoice, counts as countCategories, clean, chosenNames, label, short } from './categories.js?v=26b65991';
+import { ordered, choose, listGroup, matchesIn, withWhom } from './groups.js?v=26b65991';
+import { position, settle, canPull } from './drawer.js?v=26b65991';
+import { compareStyles, described, nextPictures, pictureKey } from './styles.js?v=26b65991';
 
 const $ = id => document.getElementById(id);
 const kr = n => n.toLocaleString('sv-SE') + ' kr';
@@ -71,8 +71,9 @@ async function saved(work) {
   try { return await work; } finally { saving--; }
 }
 
-const samples = () => [...swipes].filter(([id]) => arts.has(id))
-  .map(([id, liked]) => ({ art: arts.get(id), liked, reasons: reasons.get(id) ?? [] }));
+// words: med bildvektorerna som finns hämtade, för ordparen i smaken.
+const samples = (words = true) => [...swipes].filter(([id]) => arts.has(id))
+  .map(([id, liked]) => ({ art: arts.get(id), liked, reasons: reasons.get(id) ?? [], v: words ? vectorCache.get(id) : null }));
 // keep: tavlan som redan syns bakom den översta ska inte bytas ut när ordningen räknas om.
 // Kön innehåller bara det valda lägets verk.
 function rerank(keep) {
@@ -894,21 +895,25 @@ async function createGroup(e) {
   await regroup();
 }
 
-function traitRow(t) {
-  const sure = t.confidence >= 0.5;
-  const level = t.confidence >= 0.75 ? 'tydligt' : sure ? 'ganska tydligt' : 'vet inte än';
+// Bara för ord som är säkra. open: sätts när raden går att trycka på, och säger om exemplen är framme.
+function traitRow(t, open) {
+  const press = open !== undefined;
+  // I en knapp får bara textelement ligga.
+  const part = (tag, props, ...kids) => el(press ? 'span' : tag, props, ...kids);
+  const level = t.confidence >= 0.75 ? 'tydligt' : 'ganska tydligt';
   const side = t.lean > 0 ? t.high : t.low;
   const where = Math.abs(t.lean) < 0.1 ? 'mitt emellan' : Math.abs(t.lean) < 0.5 ? `lutar lite mot ${side}` : `lutar mot ${side}`;
-  const dot = el('span', { className: 'dot' });
+  const dot = part('span', { className: 'dot' });
   dot.style.left = `${(t.lean + 1) * 50}%`;
   const shown = [
-    el('div', { className: 'ends' }, el('span', { textContent: t.low }), el('span', { textContent: t.high })),
-    el('div', { className: 'track' }, dot),
-    el('p', { textContent: level }),
-  ];
+    part('div', { className: 'ends' }, el('span', { textContent: t.low }), el('span', { textContent: t.high })),
+    part('div', { className: 'track' }, dot),
+    part('p', { className: 'level', textContent: level }),
+    // Pilen visar om exemplen är framme. Den ligger fritt, så att inget flyttas.
+    press ? el('span', { className: 'chevron' }, icon('icon-down')) : null,
+  ].filter(Boolean);
   for (const e of shown) e.setAttribute('aria-hidden', 'true');
-  return el('li', { className: sure ? '' : 'unsure' },
-    el('span', { className: 'sr', textContent: `${t.low} eller ${t.high}: ${where}, ${level}.` }), ...shown);
+  return [el('span', { className: 'sr', textContent: `${t.low} eller ${t.high}: ${where}, ${level}.` }), ...shown];
 }
 function motifRow(m) {
   const fill = el('span', { className: 'fill' }), mark = el('span', { className: 'mark' });
@@ -945,37 +950,127 @@ function motifSection() {
 
 function notYet() {
   const yes = [...swipes.values()].filter(Boolean).length;
-  return `Vi vet inte än. Kartan växer mest av dina ja, så sikta på omkring 40. Hittills: ${yes} ja och ${swipes.size - yes} nej.`;
+  return `Vi vet inte än. Ju fler svar du ger, desto fler ord kan appen visa. Hittills: ${yes} ja och ${swipes.size - yes} nej.`;
 }
-function drawTaste() {
-  const map = tasteMap(samples()), strong = summary(map);
-  const enough = t => t.likes >= 5 && t.passes >= 5;
-  const rows = map.filter(enough), unknown = map.filter(t => !enough(t));
-  const title = el('h2', { textContent: !myName ? 'Din smak' : `${myName}${/[sxz]$/i.test(myName) ? '' : 's'} smak` });
-  $('taste').replaceChildren(...[
-    title,
-    button('Utforska smak ›', openStyles, 'main'),
-    el('p', { textContent: strong.length ? `Du dras mot ${listFormat.format(strong)}.`
-      : notYet() }),
-    rows.length ? el('ul', {}, ...rows.map(traitRow)) : null,
-    unknown.length ? el('p', { className: 'unknown', textContent: `För lite underlag än: ${unknown.map(t => `${t.low} eller ${t.high}`).join('; ')}.` }) : null,
-    motifSection(),
-  ].filter(Boolean));
+const answeredIds = () => [...swipes.keys()].filter(id => arts.has(id));
+// De säkra ordparen, starkast först.
+const sureWords = map => map.filter(t => t.confidence >= 0.5)
+  .sort((a, b) => Math.abs(b.lean) - Math.abs(a.lean) || b.confidence - a.confidence);
+const waitLine = () => el('p', { className: 'by wait', textContent: 'Räknar ut din smak …' });
+const noWords = () => el('p', { className: 'by', textContent: 'Alla ord gick inte att hämta. Öppna sidan igen när du har nät.' });
+const exploreButton = () => button('Utforska smak ›', openStyles, 'main');
+// Väntar in bildvektorerna och ger om det misslyckades.
+const vectorsFailed = () => fetchVectors(answeredIds()).then(() => false, e => { console.error(e); return true; });
+
+// tasteDrawn: nyckeln för hela smaksidan, null när den inte är ritad. openWord: ordparet med exemplen framme.
+let tasteDrawn = null, tasteSeq = 0, openWord = null, scores = null;
+const exampleImages = new Map();
+function exampleBox(t) {
+  const found = examples(samples(), t.id);
+  const picture = s => {
+    const a = s.art;
+    const img = kept(exampleImages, `${a.id} ${imageUrl(a, 400)}`, a, () => { tasteDrawn = null; });
+    img.alt = a.title;
+    return el('figure', {}, img, el('span', { className: 'answer', textContent: s.liked ? 'Ja' : 'Nej' }));
+  };
+  return el('div', { className: 'examples' }, ...['low', 'high'].flatMap(end => [
+    el('h3', { textContent: t[end][0].toUpperCase() + t[end].slice(1) }), el('div', {}, ...found[end].map(picture))]));
+}
+// En rad på smaksidan: ett tryck visar exempel, och bara en rad är öppen.
+function wordRow(t) {
+  const b = el('button', { type: 'button', className: 'word', onclick: () => {
+    const before = b.getBoundingClientRect().top;
+    openWord = openWord === t.id ? null : t.id;
+    for (const other of $('taste').querySelectorAll('.word')) {
+      const open = other.dataset.word === openWord;
+      other.setAttribute('aria-expanded', open);
+      if (!open) other.parentNode.querySelector('.examples')?.remove();
+    }
+    if (openWord === t.id) b.after(exampleBox(t));
+    // Stängs en rad ovanför ska den tryckta ligga kvar under fingret.
+    $('taste').scrollTop += b.getBoundingClientRect().top - before;
+    tasteDrawn = tasteKey(false).key;
+  } }, ...traitRow(t, openWord === t.id));
+  b.dataset.word = t.id;
+  b.setAttribute('aria-expanded', openWord === t.id);
+  return el('li', {}, b, openWord === t.id ? exampleBox(t) : null);
+}
+const tasteTitle = () => el('h2', { textContent: !myName ? 'Din smak' : `${myName}${/[sxz]$/i.test(myName) ? '' : 's'} smak` });
+// Det sidan visar, och en nyckel för det.
+function tasteKey(failed) {
+  const mine = samples(!failed), map = tasteMap(mine), sure = sureWords(map);
+  const open = sure.some(t => t.id === openWord) ? examples(mine, openWord) : null;
+  const key = JSON.stringify([tasteTitle().textContent, sure.length ? summary(map) : notYet(), sure.map(t => [t.id, t.lean, t.confidence >= 0.75]),
+    motifs(mine), failed, open && [openWord, [open.low, open.high].map(l => l.map(s => [s.art.id, s.art.title, imageUrl(s.art, 400), s.liked]))]]);
+  return { key, map, sure };
+}
+function drawWords(failed) {
+  const { key, map, sure } = tasteKey(failed);
+  if (key !== tasteDrawn) {
+    const strong = summary(map);
+    keepFocus($('taste'), () => $('taste').replaceChildren(...[
+      tasteTitle(),
+      exploreButton(),
+      strong.length ? el('p', { textContent: `Du dras mot ${listFormat.format(strong)}.` }) : sure.length ? null : el('p', { textContent: notYet() }),
+      sure.length ? el('p', { className: 'by', textContent: 'Tryck på ett ord för att se exempel.' }) : null,
+      sure.length ? el('ul', {}, ...sure.map(wordRow)) : null,
+      sure.length ? el('p', { className: 'unknown', textContent: 'Fler ord visas när dina svar räcker.' }) : null,
+      failed ? noWords() : null,
+      motifSection(),
+      scores && scoreSection(scores),
+    ].filter(Boolean)));
+    tasteDrawn = key;
+  }
+  fetchScores();
+}
+// Saknas bildvektorer väntar sidan på dem. stays: sidan ligger redan framme och får stå kvar så länge.
+function drawTaste(stays) {
+  const seq = ++tasteSeq;
+  if (!answeredIds().some(id => !vectorCache.has(id))) return drawWords(false);
+  if (!(stays && tasteDrawn !== null) && !$('taste').querySelector('.wait')) {
+    tasteDrawn = null;
+    $('taste').replaceChildren(tasteTitle(), exploreButton(), waitLine());
+  }
+  vectorsFailed().then(failed => {
+    if (seq === tasteSeq && view === 'taste') drawWords(failed);
+  });
+}
+function scoreSection(s) {
+  const percent = v => Math.round(v * 100);
+  const verdict = s.diff_low > 0 ? 'Bildmodellen är bättre på din smak.'
+    : s.diff_high < 0 ? 'Appens modell är bättre på din smak.' : 'Skillnaden är inte säker än.';
+  return el('section', { className: 'scores' }, el('h2', { textContent: 'Två modeller jämförs' }),
+    el('p', { textContent: `Appens modell rankar rätt i ${percent(s.profile)} % av fallen, bildmodellen i ${percent(s.encoder)} %. Slumpen ger 50 %.` }),
+    el('p', { textContent: verdict }),
+    el('p', { textContent: `Räknat på ${s.likes} ja och ${s.passes} nej.` }));
+}
+function fetchScores() {
+  const who = userId;
   api.scores().then(s => {
-    // Vyn kan ha ritats om medan vi väntade.
-    if (!s || !title.isConnected) return;
-    const percent = v => Math.round(v * 100);
-    const verdict = s.diff_low > 0 ? 'Bildmodellen är bättre på din smak.'
-      : s.diff_high < 0 ? 'Appens modell är bättre på din smak.' : 'Skillnaden är inte säker än.';
-    $('taste').append(el('section', {}, el('h2', { textContent: 'Två modeller jämförs' }),
-      el('p', { textContent: `Appens modell rankar rätt i ${percent(s.profile)} % av fallen, bildmodellen i ${percent(s.encoder)} %. Slumpen ger 50 %.` }),
-      el('p', { textContent: verdict }),
-      el('p', { textContent: `Räknat på ${s.likes} ja och ${s.passes} nej.` })));
+    // Sidan kan ha ritats om medan vi väntade.
+    if (!s || who !== userId) return;
+    const same = JSON.stringify(s) === JSON.stringify(scores);
+    scores = s;
+    const old = $('taste').querySelector('.scores');
+    if (tasteDrawn === null || (old && same)) return;
+    old?.remove();
+    $('taste').append(scoreSection(s));
   }).catch(() => {});
+}
+// Inget av den förra personens smak får ligga kvar.
+function forgetTaste() {
+  tasteSeq++;
+  ownSeq++;
+  tasteDrawn = openWord = scores = ownDrawn = null;
+  vectorCache.clear();
+  vectorPending.clear();
+  exampleImages.clear();
+  $('taste').replaceChildren();
+  $('own-panel').replaceChildren();
 }
 
 // Profilsidan: en bit av Gillade, smaken och Historik. ownDrawn är nyckeln för det som ligger i panelen.
-let ownTab = 'liked', ownDrawn = null;
+let ownTab = 'liked', ownDrawn = null, ownSeq = 0;
 const ownImages = new Map();
 const ownImage = (a, kind) => kept(ownImages, `${kind} ${a.id} ${imageUrl(a, 400)}`, a, () => { ownDrawn = null; });
 const nothingYet = ([title, text]) => [el('p', {}, el('b', { textContent: title })), el('p', { className: 'by', textContent: text })];
@@ -989,12 +1084,14 @@ const OWN = {
       ? [el('div', { className: 'pics' }, ...six.map(a => link(a, ownImage(a, 'liked')))), seeList('liked', list.length)]
       : nothingYet(EMPTY.liked)];
   },
-  taste: () => {
-    const sure = tasteMap(samples()).filter(t => t.confidence >= 0.5).sort((a, b) => Math.abs(b.lean) - Math.abs(a.lean)).slice(0, 5);
+  taste: ({ wait, failed }) => {
+    if (wait) return [['räknar'], 'Smak', () => [exploreButton(), waitLine()]];
+    const sure = sureWords(tasteMap(samples(!failed))).slice(0, 5);
     const text = sure.length ? null : notYet();
-    return [[sure, text], 'Smak', () => [
-      button('Utforska smak ›', openStyles, 'main'),
-      sure.length ? el('ul', {}, ...sure.map(traitRow)) : el('p', { textContent: text }),
+    return [[sure, text, failed], 'Smak', () => [
+      exploreButton(),
+      sure.length ? el('ul', {}, ...sure.map(t => el('li', {}, ...traitRow(t)))) : el('p', { textContent: text }),
+      ...(failed ? [noWords()] : []),
       seeAll('Visa hela smaken ›', () => openFrom('taste'))]];
   },
   history: () => {
@@ -1010,20 +1107,44 @@ const OWN = {
       : nothingYet(EMPTY.history.all)];
   },
 };
-function drawOwn() {
+// failed: bildvektorerna gick inte att hämta. stays: sidan ligger redan framme.
+function drawOwn({ failed = false, stays = false } = {}) {
+  const seq = ++ownSeq;
   for (const b of $('own-tabs').children) b.setAttribute('aria-pressed', b.dataset.own === ownTab);
-  const [shown, title, build] = OWN[ownTab]();
+  const wait = ownTab === 'taste' && !failed && answeredIds().some(id => !vectorCache.has(id));
+  if (wait) vectorsFailed().then(failed => {
+    if (seq === ownSeq && view === 'profile' && ownTab === 'taste') drawOwn({ failed });
+  });
+  // Det som redan visar smaken står kvar medan det nya hämtas.
+  if (wait && stays && ownDrawn?.startsWith('["taste"')) return;
+  const [shown, title, build] = OWN[ownTab]({ wait, failed });
   const next = JSON.stringify([ownTab, shown]);
   if (next === ownDrawn) return;
   ownDrawn = next;
-  $('own-panel').replaceChildren(el('h2', { textContent: title }), ...build());
+  const panel = $('own-panel'), held = panel.contains(document.activeElement) && document.activeElement.textContent;
+  panel.replaceChildren(el('h2', { textContent: title }), ...build());
+  if (held) [...panel.querySelectorAll('button')].find(b => b.textContent === held)?.focus({ preventScroll: true });
 }
 
 // Utforska smak: listan med stilar, 10 bilder ur en stil och resultatet. Svaren ligger för sig (style_swipes) och
 // rör aldrig swipes, kön eller modellen. explore: stilarna och mina svar på stilbilder, hämtade när vyn öppnas.
 // sitting: omgången i en stil: bilderna och hur många som är besvarade.
 let explore = null, screen = 'list', sitting = null, fetching = false, listSeq = 0, pageDrawn = null;
-const vectorCache = new Map();
+// Bildvektorerna för besvarade tavlor, null för dem som saknar. vectorPending: det som hämtas just nu.
+const vectorCache = new Map(), vectorPending = new Map();
+// Hämtar bara det som saknas, och väntar in en hämtning som redan pågår.
+function fetchVectors(ids) {
+  const missing = [...new Set(ids)].filter(id => !vectorCache.has(id));
+  const fresh = missing.filter(id => !vectorPending.has(id));
+  if (fresh.length) {
+    const work = api.vectors(fresh).then(rows => {
+      for (const id of fresh) vectorCache.set(id, null);
+      for (const r of rows) vectorCache.set(Number(r.artwork_id), r.v);
+    }).finally(() => { for (const id of fresh) vectorPending.delete(id); });
+    for (const id of fresh) vectorPending.set(id, work);
+  }
+  return Promise.all(missing.map(id => vectorPending.get(id)));
+}
 const styleStack = el('div', { className: 'stack' });
 // Mätaren och knapparna är kopior av Swipeas, utan id.
 function copyOf(id) {
@@ -1043,7 +1164,6 @@ function forgetStyles() {
   explore = sitting = pageDrawn = null;
   screen = 'list';
   listSeq++;
-  vectorCache.clear();
   styleStack.replaceChildren();
   $('styles').replaceChildren();
 }
@@ -1126,15 +1246,12 @@ function comparisonSamples() {
 }
 async function drawStyleList() {
   const seq = ++listSeq;
-  const missing = [...new Set(answeredArts().map(a => a.id).filter(id => !vectorCache.has(id)))];
+  const ids = answeredArts().map(a => a.id);
   let failed = false;
-  if (missing.length) {
+  if (ids.some(id => !vectorCache.has(id))) {
     if (!pageDrawn?.startsWith('["list"')) page('räknar', el('p', { className: 'by', textContent: 'Jämför din smak …' }));
     try {
-      const rows = await api.vectors(missing);
-      if (seq !== listSeq) return;
-      for (const id of missing) vectorCache.set(id, null);
-      for (const r of rows) vectorCache.set(Number(r.artwork_id), r.v);
+      await fetchVectors(ids);
     } catch (e) {
       console.error(e);
       failed = true;
@@ -1351,7 +1468,8 @@ async function checkVersion() {
 const TITLES = { swipe: 'Swipea', liked: 'Gillade', matches: 'Matcher', history: 'Historik', taste: 'Smak', more: 'Inställningar', profile: 'Profil', styles: 'Utforska smak' };
 function show(v) {
   // Byter man vy stängs listan, men inte när samma vy ritas om i bakgrunden.
-  if (v !== view) menuOpen = false;
+  const stays = v === view;
+  if (!stays) menuOpen = false;
   view = v;
   const own = PROFILE.includes(v);
   // Utforska smak hör till Smak i menyn.
@@ -1373,8 +1491,8 @@ function show(v) {
   $('taste').hidden = v !== 'taste';
   $('more').hidden = v !== 'more';
   if (v === 'more') drawMore();
-  else if (v === 'taste') drawTaste();
-  else if (v === 'profile') drawOwn();
+  else if (v === 'taste') drawTaste(stays);
+  else if (v === 'profile') drawOwn({ stays });
   else if (v === 'styles') drawStyles();
   else if (v !== 'swipe') {
     drawList();
@@ -1421,6 +1539,8 @@ const SURFACES = '#swipe, #list, #taste, #styles, #more, #own, #drawer, #shade';
 const pullFrom = e => !wide.matches && canPull(view === 'styles' && screen === 'cards' ? 'swipe' : view, e.clientX, drawerOpen);
 let pull = null, pulled = false;
 function movePull(p) {
+  // Medan lådan följer med draget går ingen text att markera.
+  $('app').classList.toggle('pulling', p !== null);
   $('drawer').style.transition = $('shade').style.transition = p === null ? '' : 'none';
   $('drawer').style.transform = p === null ? '' : `translateX(${p}px)`;
   $('shade').style.opacity = p === null ? '' : 1 + p / $('drawer').offsetWidth;
@@ -1440,6 +1560,8 @@ function duringPull(e) {
     if (Math.abs(x) < 8 && Math.abs(y) < 8) return;
     if (Math.abs(y) > Math.abs(x)) { pull = null; return; }
     pulled = true;
+    // Musen har hunnit markera text innan draget visade sig vara menyns.
+    getSelection().removeAllRanges();
     $('app').setPointerCapture(e.pointerId);
   }
   pull.dx = x;
@@ -1449,8 +1571,9 @@ function endPull(e) {
   if (!pull) return;
   const { dx, t } = pull;
   pull = null;
-  if (!pulled) return;
+  // Även när ett andra finger har nollat pulled får inget av draget bli kvar.
   movePull(null);
+  if (!pulled) return;
   if (e.type !== 'pointerup') return;
   const open = settle(drawerOpen, dx, dx / (e.timeStamp - t));
   if (open && !drawerOpen) openDrawer();
@@ -1468,6 +1591,7 @@ async function load() {
   if (userId !== user?.id) {
     // Inget av den förra personens svar eller jämförelse får ligga kvar.
     forgetStyles();
+    forgetTaste();
     userId = user?.id;
     round = readRounds();
     chosen = readChosen();
@@ -1560,8 +1684,11 @@ $('app').addEventListener('click', e => {
   closeMenu();
   if (e.target.closest('a')) e.preventDefault();
 }, true);
+// Webbläsarens eget dra-och-släpp (länk, bild, markerad text) tar draget ifrån appen. Textfält får ha kvar det.
 $('app').addEventListener('dragstart', e => {
-  if (e.target.closest?.('a, img')?.closest(SURFACES)) e.preventDefault();
+  // Dras markerad text är målet en textnod, som saknar closest.
+  const target = e.target.closest ? e.target : e.target.parentElement;
+  if (target.closest(SURFACES) && !target.closest('input, textarea')) e.preventDefault();
 });
 $('mode-buy').onclick = () => setMode('buy');
 $('mode-train').onclick = () => setMode('train');

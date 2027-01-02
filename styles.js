@@ -1,16 +1,12 @@
 // Kända stilar: rena funktioner för "Utforska smak". Inget nät och ingen DOM. Se docs/smakkarta.md.
-import { TRAITS, traits } from './map.js?v=84b5784e';
+import { TRAITS, traits, decode } from './map.js?v=26b65991';
+
+export { decode };
 
 const length1 = v => {
   const length = Math.hypot(...v) || 1;
   return v.map(x => x / length);
 };
-
-// Bildvektorn: int8 i base64, ut med längden 1.
-export function decode(text) {
-  const bytes = atob(text);
-  return length1(Float64Array.from({ length: bytes.length }, (_, i) => bytes.charCodeAt(i) << 24 >> 24));
-}
 
 // Slumptal med fast frö (mulberry32), så att samma svar alltid ger samma jämförelse.
 function random(seed) {

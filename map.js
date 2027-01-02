@@ -1,5 +1,27 @@
 // Smakkartans motor: rena funktioner som gör swipes till en karta. Se docs/smakkarta.md.
+import { WORDS } from './ord.js?v=26b65991';
 
+// Bildvektorn: int8 i base64, ut med längden 1. Vanliga slingor, för de körs för varje svar.
+export function decode(text) {
+  const bytes = atob(text), v = new Float64Array(bytes.length);
+  let squares = 0;
+  for (let i = 0; i < v.length; i++) {
+    v[i] = bytes.charCodeAt(i) << 24 >> 24;
+    squares += v[i] * v[i];
+  }
+  const length = Math.sqrt(squares) || 1;
+  for (let i = 0; i < v.length; i++) v[i] /= length;
+  return v;
+}
+function dot(a, b) {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += a[i] * b[i];
+  return sum;
+}
+// Ordparens riktningar i bildmodellens rymd.
+const DIRECTIONS = WORDS.map(w => ({ id: w.id, v: decode(w.v) }));
+
+// Sju par mäts i bilden eller kommer från säljaren, resten ur bildvektorn.
 export const TRAITS = [
   { id: 'warmth', low: 'kalla färger', high: 'varma färger' },
   { id: 'lightness', low: 'mörkt', high: 'ljust' },
@@ -7,11 +29,11 @@ export const TRAITS = [
   { id: 'contrast', low: 'mjukt', high: 'kontrastrikt' },
   { id: 'density', low: 'lugnt, tomt', high: 'detaljrikt' },
   { id: 'abstraction', low: 'föreställande', high: 'abstrakt' },
-  { id: 'geometry', low: 'organiskt', high: 'geometriskt' },
   { id: 'texture', low: 'slätt', high: 'taktilt' },
-  { id: 'mood', low: 'stillsamt', high: 'dramatiskt' },
-  { id: 'play', low: 'allvarligt', high: 'lekfullt' },
+  ...WORDS.map(({ id, low, high }) => ({ id, low, high })),
 ];
+// Par där det ena ordet säger att något saknas. Man dras inte mot det.
+const ABSENT = ['sea', 'writing'];
 
 const POINTS_AT = {
   color: ['warmth', 'lightness', 'saturation', 'contrast'],
@@ -33,7 +55,8 @@ const LOOK_INDEX = { lightness: 12, contrast: 13, saturation: 14, density: 15 };
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
-export function traits(art) {
+// v: tavlans bildvektor. Utan den saknas ordparen ur WORDS.
+export function traits(art, v) {
   const out = {};
   const look = art.look;
   if (look) {
@@ -58,6 +81,10 @@ export function traits(art) {
   const rough = materials.some(m => ROUGH.includes(m));
   const smooth = materials.includes('Paper') || genres.includes('photography');
   if (rough !== smooth) out.texture = rough ? 1 : -1;
+  if (v) {
+    const picture = decode(v);
+    for (const d of DIRECTIONS) out[d.id] = dot(picture, d.v);
+  }
   return out;
 }
 
@@ -95,19 +122,67 @@ function compare(rows) {
   return { liked, passed, lean: sd === 0 ? 0 : clamp(diff / sd, -1, 1), confidence: confidenceOf(liked, passed, diff, sd) };
 }
 
+/*
+ * Hur säker skillnaden i ett ordpar är. Varje svar bidrar med hur mycket det drar åt ja, summerat per konstnär,
+ * så att en konstnär med många tavlor inte räknas som många belägg.
+ *   s = w * (ja - medel ja) * (värde - medelvärde)
+ *   z = |summan av konstnärernas summor| / roten ur summan av deras kvadrater
+ * confidence = (z - 1) / 4, begränsat till 0..1: z = 3 ger 0.5 och z = 4 ger 0.75.
+ * Under 5 ja, 5 nej eller 10 konstnärer ger 0. rows: [{ v, w, liked, artist }]
+ */
+function wordConfidence(rows, likes, passes) {
+  if (likes < 5 || passes < 5) return 0;
+  const yes = mean(rows.map(r => ({ v: r.liked ? 1 : 0, w: r.w }))), middle = mean(rows);
+  const artists = new Map();
+  for (const r of rows) artists.set(r.artist, (artists.get(r.artist) ?? 0) + r.w * ((r.liked ? 1 : 0) - yes) * (r.v - middle));
+  if (artists.size < 10) return 0;
+  const sums = [...artists.values()], spread = Math.hypot(...sums);
+  const z = spread ? Math.abs(sums.reduce((s, x) => s + x, 0)) / spread : 0;
+  return clamp((z - 1) / 4, 0, 1);
+}
+
+// Tavlans konstnär. Saknas den är tavlan sin egen.
+const artistOf = (art, i) => art.artist ? `k ${art.artist}` : `b ${i}`;
+
+// samples: [{ art, liked, reasons?, v? }], där v är tavlans bildvektor.
 export function tasteMap(samples) {
-  const rows = samples.map(s => ({
-    t: traits(s.art),
+  const rows = samples.map((s, i) => ({
+    t: traits(s.art, s.v),
+    artist: artistOf(s.art, i),
     liked: Boolean(s.liked),
     boosted: new Set(s.liked ? (s.reasons ?? []).flatMap(r => Object.hasOwn(POINTS_AT, r) ? POINTS_AT[r] : []) : []),
   }));
   return TRAITS.map(({ id, low, high }) => {
     const known = rows.filter(r => r.t[id] !== undefined)
-      .map(r => ({ v: r.t[id], w: r.boosted.has(id) ? 2 : 1, liked: r.liked }));
-    const { liked, passed, lean, confidence } = compare(known);
+      .map(r => ({ v: r.t[id], w: r.boosted.has(id) ? 2 : 1, liked: r.liked, artist: r.artist }));
+    const { liked, passed, lean } = compare(known);
+    // Ingen skillnad är aldrig säker, hur avrundningen än faller.
+    const confidence = lean ? wordConfidence(known, liked.length, passed.length) : 0;
     return { id, low, high, value: liked.length ? mean(liked) : null, lean, confidence,
       likes: liked.length, passes: passed.length };
   });
+}
+
+/*
+ * De svar som ligger längst åt varje håll i ett ordpar, det yttersta först: { low, high }.
+ * Högst ett per konstnär på varje sida, och ingen tavla på båda. Sidorna väljer varannan gång,
+ * så att båda får något även när svaren är få.
+ */
+export function examples(samples, id, n = 3) {
+  const known = samples.map((s, i) => ({ s, value: traits(s.art, s.v)[id], artist: artistOf(s.art, i), art: s.art.id ?? s.art }))
+    .filter(r => r.value !== undefined)
+    .sort((a, b) => a.value - b.value);
+  const taken = new Set();
+  const side = list => ({ list, artists: new Set(), picked: [] });
+  const low = side(known), high = side([...known].reverse());
+  for (let i = 0; i < n; i++) for (const { list, artists, picked } of [low, high]) {
+    const next = list.find(r => !taken.has(r.art) && !artists.has(r.artist));
+    if (!next) continue;
+    taken.add(next.art);
+    artists.add(next.artist);
+    picked.push(next.s);
+  }
+  return { low: low.picked, high: high.picked };
 }
 
 // Ja och nej per motiv. Tavlor utan känt motiv säger inget åt något håll, och skälen påverkar inte.
@@ -123,7 +198,7 @@ export function motifs(samples) {
 }
 
 export function summary(map) {
-  return map.filter(t => t.confidence >= 0.5 && t.lean)
+  return map.filter(t => t.confidence >= 0.5 && t.lean && !(t.lean < 0 && ABSENT.includes(t.id)))
     .sort((a, b) => Math.abs(b.lean) - Math.abs(a.lean) || b.confidence - a.confidence)
     .slice(0, 3)
     .map(t => t.lean > 0 ? t.high : t.low);
